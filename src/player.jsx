@@ -1,0 +1,142 @@
+// Écran d'un joueur : se connecte à la salle de l'hôte et répond.
+
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { joinRoom } from './net.js';
+import { AnswerForm, Countdown, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
+import { computePoints } from './scoring.js';
+
+export function playerId() {
+  let id = localStorage.getItem('bt.pid');
+  if (!id) {
+    id = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2);
+    localStorage.setItem('bt.pid', id);
+  }
+  return id;
+}
+
+export function Player({ code, name, onExit }) {
+  const [state, setState] = useState(null);
+  const [status, setStatus] = useState('Connexion…');
+  const [endsAt, setEndsAt] = useState(0);
+  const netRef = useRef(null);
+  const searches = useRef(new Map());
+  const pid = playerId();
+
+  useWakeLock(true);
+
+  useEffect(() => {
+    const net = joinRoom(code, () => ({ pid, name }), {
+      onStatus: setStatus,
+      onMessage: (msg) => {
+        if (msg.type === 'state') {
+          setState(msg);
+          if (msg.remainingMs != null) setEndsAt(Date.now() + msg.remainingMs);
+        } else if (msg.type === 'searchResults') {
+          const cb = searches.current.get(msg.id);
+          searches.current.delete(msg.id);
+          cb?.(msg);
+        }
+      },
+    });
+    netRef.current = net;
+    return () => net.destroy();
+  }, [code, name]);
+
+  useOnWake(() => netRef.current?.wake());
+
+  const search = (q) =>
+    new Promise((resolve, reject) => {
+      const id = Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        searches.current.delete(id);
+        reject(new Error("Pas de réponse de l'hôte, réessaie."));
+      }, 10000);
+      searches.current.set(id, (msg) => {
+        clearTimeout(timer);
+        msg.error ? reject(new Error(msg.error)) : resolve(msg.items);
+      });
+      netRef.current.send({ type: 'search', id, q });
+    });
+
+  const s = state;
+  const meIsChooser = s?.chooserId === pid;
+  const myGrade = s?.reveal?.grades?.[pid];
+
+  return (
+    <div class="screen">
+      <header class="bar">
+        <div>
+          Salle <b class="code">{code}</b> · {name}
+          {s && s.phase !== 'lobby' && s.totalRounds > 0 && (
+            <span class="muted">
+              {' '}
+              · {s.roundNo}/{s.totalRounds}
+            </span>
+          )}
+        </div>
+        <button
+          class="btn small ghost"
+          onClick={() => confirm('Quitter la partie ?') && onExit()}
+        >
+          Quitter
+        </button>
+      </header>
+      {status && <p class="status">{status}</p>}
+
+      {!s && !status && <div class="card center">Chargement…</div>}
+
+      {s?.phase === 'lobby' && (
+        <>
+          <div class="card center">
+            <p class="big">🎶 Tu es dans la salle !</p>
+            <p class="muted">L'hôte va lancer la partie ({s.mode === 'turns' ? 'Chacun son tour' : 'Classique'}).</p>
+          </div>
+          <Scoreboard players={s.players} me={pid} title="Joueurs" />
+        </>
+      )}
+
+      {(s?.phase === 'loading' || s?.phase === 'between') && <div class="card center">Préparation du morceau…</div>}
+
+      {s?.phase === 'picking' &&
+        (meIsChooser ? (
+          <SearchPicker onSearch={search} onPick={(track) => netRef.current.send({ type: 'pick', track })} hint="Le morceau sera joué sur l'enceinte de l'hôte. Choisis-en un que les autres peuvent trouver !" />
+        ) : (
+          <div class="card center">
+            <p class="big">🎧 {s.chooserName} choisit un morceau…</p>
+          </div>
+        ))}
+
+      {s?.phase === 'playing' && (
+        <>
+          <Countdown endsAt={endsAt} durationMs={s.durationMs} />
+          {meIsChooser ? (
+            <div class="card center">
+              <p class="big">C'est ton morceau qui passe 😏</p>
+              <p class="muted">Tu ne réponds pas sur ce tour.</p>
+            </div>
+          ) : (
+            <AnswerForm key={s.roundNo} sent={s.myAnswer} onSubmit={(a) => netRef.current.send({ type: 'answer', ...a })} />
+          )}
+        </>
+      )}
+
+      {(s?.phase === 'reveal' || s?.phase === 'end') && s.reveal && (
+        <>
+          <div class="card center">
+            <TrackCard track={s.reveal.track} />
+            {myGrade && (
+              <p class="big">
+                +{computePoints(myGrade, s.reveal.durationMs).total} pts
+              </p>
+            )}
+          </div>
+          {s.phase === 'reveal' && <RoundResults reveal={s.reveal} players={s.players} me={pid} />}
+        </>
+      )}
+
+      {s?.phase === 'end' && <h2 class="center">🏆 Partie terminée</h2>}
+
+      {s && s.phase !== 'lobby' && <Scoreboard players={s.players} me={pid} title={s.phase === 'end' ? 'Classement final' : 'Classement'} />}
+    </div>
+  );
+}
