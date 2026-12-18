@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { joinRoom } from './net.js';
-import { AnswerForm, Countdown, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
+import { AnswerForm, BuzzAttempts, Countdown, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
 import { computePoints } from './scoring.js';
 
 export function playerId() {
@@ -18,6 +18,7 @@ export function Player({ code, name, onExit }) {
   const [state, setState] = useState(null);
   const [status, setStatus] = useState('Connexion…');
   const [endsAt, setEndsAt] = useState(0);
+  const [buzzEndsAt, setBuzzEndsAt] = useState(0);
   const netRef = useRef(null);
   const searches = useRef(new Map());
   const pid = playerId();
@@ -31,6 +32,7 @@ export function Player({ code, name, onExit }) {
         if (msg.type === 'state') {
           setState(msg);
           if (msg.remainingMs != null) setEndsAt(Date.now() + msg.remainingMs);
+          if (msg.buzzRemainingMs != null) setBuzzEndsAt(Date.now() + msg.buzzRemainingMs);
         } else if (msg.type === 'searchResults') {
           const cb = searches.current.get(msg.id);
           searches.current.delete(msg.id);
@@ -121,11 +123,12 @@ export function Player({ code, name, onExit }) {
         <>
           <Countdown endsAt={endsAt} durationMs={s.durationMs} />
           {s.intro && <p class="muted small center">Mode Intro : seulement les 5 premières secondes 👂</p>}
+          {s.mode === 'buzzer' && <BuzzAttempts attempts={s.attempts} />}
           {s.mode === 'buzzer' ? (
-            s.lockedOut ? (
+            s.blocked ? (
               <div class="card center">
                 <p class="big">❌ Raté !</p>
-                <p class="muted">Tu ne peux plus buzzer sur ce morceau.</p>
+                <p class="muted">Tu pourras rebuzzer dès qu'un autre joueur aura buzzé.</p>
               </div>
             ) : (
               <button
@@ -150,20 +153,21 @@ export function Player({ code, name, onExit }) {
       )}
 
       {s?.phase === 'buzzed' && (
-        <div class="card center">
+        <>
+          <Countdown endsAt={buzzEndsAt} durationMs={20000} />
           {s.buzzerId === pid ? (
             <>
-              <p class="buzzed-name">🎤 À toi !</p>
-              <p class="big">Donne ta réponse à voix haute</p>
-              <p class="muted">Titre, artiste(s), année…</p>
+              <p class="buzzed-name center">🎤 À toi !</p>
+              <AnswerForm key={s.buzzN} submitLabel="Envoyer ma réponse" onSubmit={(a) => netRef.current.send({ type: 'buzzAnswer', ...a })} />
             </>
           ) : (
-            <>
+            <div class="card center">
               <p class="buzzed-name">🔔 {s.buzzerName}</p>
-              <p class="muted">a buzzé ! Écoute sa réponse…</p>
-            </>
+              <p class="muted">a buzzé ! Réponse en cours d'écriture…</p>
+            </div>
           )}
-        </div>
+          <BuzzAttempts attempts={s.attempts} />
+        </>
       )}
 
       {(s?.phase === 'reveal' || s?.phase === 'end') && s.reveal && (

@@ -18,6 +18,7 @@ import {
 } from './profiles.js';
 import {
   AnswerForm,
+  BuzzAttempts,
   Countdown,
   Leaderboard,
   RANDOM_QUERY,
@@ -32,6 +33,7 @@ import {
 const SAVE_KEY = 'bt.host.game';
 const HOST_PID = 'host';
 const INTRO_MS = 5000;
+const BUZZ_ANSWER_MS = 20000;
 
 function shuffle(a) {
   const arr = [...a];
@@ -85,6 +87,7 @@ export function Host({ resume, hostName, onExit }) {
   const netRef = useRef(null);
   const timerRef = useRef(null);
   const musicTimerRef = useRef(null);
+  const buzzTimerRef = useRef(null);
   const g = gameRef.current;
   if (g.phase === 'loading') g.phase = g.mode === 'turns' ? 'picking' : 'between';
 
@@ -129,7 +132,10 @@ export function Host({ resume, hostName, onExit }) {
       remainingMs: g.phase === 'playing' && r ? Math.max(0, r.startedAt + r.durationMs - Date.now()) : null,
       buzzerId: r?.buzz?.pid || null,
       buzzerName: r?.buzz ? g.players[r.buzz.pid]?.name : null,
-      lockedOut: !!r?.locked?.includes(pid),
+      blocked: r?.blocked === pid,
+      buzzRemainingMs: g.phase === 'buzzed' && r?.buzz ? Math.max(0, r.buzz.deadline - Date.now()) : null,
+      buzzN: r?.buzz?.n || 0,
+      attempts: g.mode === 'buzzer' ? r?.attempts || [] : [],
       intro: !!r?.introMs,
       durationMs: r?.durationMs || g.settings.durationSec * 1000,
       myAnswer: r?.answers[pid] || null,
@@ -159,8 +165,9 @@ export function Host({ resume, hostName, onExit }) {
     if (!r || (g.phase !== 'playing' && g.phase !== 'buzzed')) return;
     clearTimeout(timerRef.current);
     clearTimeout(musicTimerRef.current);
+    clearTimeout(buzzTimerRef.current);
     if (g.mode === 'buzzer') {
-      // Seule la bonne réponse au buzzer est notée (déjà vérifiée par l'hôte).
+      // Seule la bonne réponse au buzzer est notée (l'hôte peut encore corriger).
       r.grades = r.grades || {};
     } else {
       r.grades = {};
@@ -174,7 +181,6 @@ export function Host({ resume, hostName, onExit }) {
       sp.resume(g.deviceId);
     }
     commit();
-    if (g.mode === 'buzzer') validate();
   };
 
   // Mode Intro : coupe la musique après les premières secondes.
@@ -192,47 +198,60 @@ export function Host({ resume, hostName, onExit }) {
   };
 
   // ---------- mode Buzzer ----------
+  // Le premier qui buzze met en pause et écrit sa réponse sur son téléphone.
+  // Correction automatique : bon si le titre ou un artiste est trouvé.
+  // Raté : la musique reprend et il ne peut plus buzzer avant qu'un autre joueur ait buzzé.
   const onBuzz = (pid) => {
     const r = g.round;
-    if (g.mode !== 'buzzer' || g.phase !== 'playing' || !r || r.locked.includes(pid) || !g.players[pid]) return;
+    if (g.mode !== 'buzzer' || g.phase !== 'playing' || !r || r.blocked === pid || !g.players[pid]) return;
+    if (!eligible().includes(pid)) return;
     clearTimeout(timerRef.current);
     clearTimeout(musicTimerRef.current);
     const now = Date.now();
-    r.buzz = { pid, t: now - r.startedAt, remaining: Math.max(0, r.startedAt + r.durationMs - now) };
-    r.pending = {
-      title: false,
-      main: false,
-      feats: 0,
-      featsTotal: Math.max(0, r.track.artists.length - 1),
-      year: null,
-      t: r.buzz.t,
+    r.blocked = null; // quelqu'un d'autre a buzzé : le précédent peut retenter
+    r.buzz = {
+      pid,
+      n: (r.buzz?.n || r.attempts.length) + 1,
+      t: now - r.startedAt,
+      remaining: Math.max(0, r.startedAt + r.durationMs - now),
+      deadline: now + BUZZ_ANSWER_MS,
     };
     g.phase = 'buzzed';
-    // L'hôte qui joue voit le morceau pour arbitrer : il ne peut plus buzzer dessus.
-    if (pid !== HOST_PID && hostIsPlayer() && !r.locked.includes(HOST_PID)) r.locked.push(HOST_PID);
     if (!r.musicPaused) {
       r.musicPaused = true;
       sp.pause(g.deviceId);
     }
+    clearTimeout(buzzTimerRef.current);
+    buzzTimerRef.current = setTimeout(() => onBuzzAnswer(pid, null), BUZZ_ANSWER_MS + 500);
     commit();
   };
 
-  const buzzRight = () => {
+  const onBuzzAnswer = (pid, ans) => {
     const r = g.round;
-    if (g.phase !== 'buzzed' || !r?.buzz) return;
-    r.grades = { [r.buzz.pid]: r.pending };
-    toReveal();
-  };
-
-  const buzzWrong = () => {
-    const r = g.round;
-    if (g.phase !== 'buzzed' || !r?.buzz) return;
-    r.locked.push(r.buzz.pid);
+    if (g.phase !== 'buzzed' || r?.buzz?.pid !== pid) return;
+    clearTimeout(buzzTimerRef.current);
+    const answer = ans
+      ? {
+          title: String(ans.title || '').slice(0, 100),
+          artists: String(ans.artists || '').slice(0, 150),
+          year: String(ans.year || '').slice(0, 4),
+          t: r.buzz.t,
+        }
+      : null;
+    const grade = autoGrade(answer, r.track);
+    const ok = grade.title || grade.main || grade.feats > 0;
+    if (ok) {
+      r.answers[pid] = answer;
+      r.grades = { [pid]: grade };
+      toReveal();
+      return;
+    }
+    r.attempts.push({ pid, name: g.players[pid]?.name, answer, timeout: !ans });
+    r.blocked = pid;
     const remaining = r.buzz.remaining;
     r.buzz = null;
-    r.pending = null;
-    const stillIn = eligible().filter((pid) => !r.locked.includes(pid));
-    if (stillIn.length === 0 || remaining <= 0) {
+    const others = eligible().filter((p) => p !== pid);
+    if (others.length === 0 || remaining <= 0) {
       toReveal();
       return;
     }
@@ -303,7 +322,8 @@ export function Host({ resume, hostName, onExit }) {
         validated: false,
         introMs: g.settings.start === 'intro' ? INTRO_MS : 0,
         musicPaused: false,
-        locked: [],
+        attempts: [],
+        blocked: null,
         buzz: null,
       };
       g.phase = 'playing';
@@ -439,6 +459,9 @@ export function Host({ resume, hostName, onExit }) {
       case 'buzz':
         onBuzz(pid);
         break;
+      case 'buzzAnswer':
+        onBuzzAnswer(pid, msg);
+        break;
       case 'search':
         if (g.phase !== 'picking' || r?.chooserId !== pid) return;
         try {
@@ -560,21 +583,15 @@ export function Host({ resume, hostName, onExit }) {
         <>
           <Countdown endsAt={r.startedAt + r.durationMs} durationMs={r.durationMs} />
           {r.introMs > 0 && <p class="muted small center">Mode Intro : la musique s'arrête après {r.introMs / 1000} s.</p>}
-          {g.mode === 'buzzer' && (
-            <div class="card center">
-              <p class="big">🔴 En attente d'un buzz…</p>
-              {r.locked.length > 0 && (
-                <p class="muted small">Éliminés sur ce morceau : {r.locked.map((pid) => g.players[pid]?.name).join(', ')}</p>
-              )}
-            </div>
-          )}
-          {g.mode === 'buzzer' && hostIsPlayer() && !r.locked.includes(HOST_PID) ? (
+          {g.mode === 'buzzer' && <BuzzAttempts attempts={r.attempts} />}
+          {g.mode === 'buzzer' && hostIsPlayer() && r.blocked !== HOST_PID ? (
             <button class="buzzer" onPointerDown={() => onBuzz(HOST_PID)}>
               BUZZ
             </button>
           ) : g.mode === 'buzzer' && hostIsPlayer() ? (
             <div class="card center">
-              <p class="muted">Tu ne peux plus buzzer sur ce morceau.</p>
+              <p class="big">❌ Raté !</p>
+              <p class="muted">Tu pourras rebuzzer dès qu'un autre joueur aura buzzé.</p>
             </div>
           ) : hostIsPlayer() && r.chooserId !== HOST_PID ? (
             <AnswerForm
@@ -600,34 +617,22 @@ export function Host({ resume, hostName, onExit }) {
       )}
 
       {g.phase === 'buzzed' && r?.buzz && (
-        <div class="card center">
-          <p class="buzzed-name">🔔 {g.players[r.buzz.pid]?.name}</p>
-          <p class="muted">
-            a buzzé en {(r.buzz.t / 1000).toFixed(1)} s : {r.buzz.pid === HOST_PID ? 'donne ta réponse à voix haute, puis vérifie ci-dessous.' : 'écoute sa réponse !'}
-          </p>
-          <TrackCard track={r.track} />
-          <p class="muted small">Coche ce qu'il ou elle a trouvé :</p>
-          <GradeChips
-            grade={r.pending}
-            durationMs={r.durationMs}
-            onChange={(patch) => {
-              Object.assign(r.pending, patch);
-              commit();
-            }}
-          />
-          <div class="row-buttons">
-            <button class="btn" onClick={buzzWrong}>
-              ✗ Raté, on continue
-            </button>
-            <button
-              class="btn primary"
-              disabled={!r.pending.title && !r.pending.main && !r.pending.feats && !r.pending.year}
-              onClick={buzzRight}
-            >
-              ✓ Valider (+{computePoints(r.pending, r.durationMs).total})
-            </button>
-          </div>
-        </div>
+        <>
+          <Countdown endsAt={r.buzz.deadline} durationMs={BUZZ_ANSWER_MS} />
+          {r.buzz.pid === HOST_PID ? (
+            <>
+              <p class="buzzed-name center">🎤 À toi !</p>
+              <AnswerForm key={r.buzz.n} submitLabel="Envoyer ma réponse" onSubmit={(a) => onBuzzAnswer(HOST_PID, a)} />
+            </>
+          ) : (
+            <div class="card center">
+              <p class="buzzed-name">🔔 {g.players[r.buzz.pid]?.name}</p>
+              <p class="muted">a buzzé ! Réponse en cours d'écriture…</p>
+              {!hostIsPlayer() && <TrackCard track={r.track} />}
+            </div>
+          )}
+          <BuzzAttempts attempts={r.attempts} />
+        </>
       )}
 
       {(g.phase === 'reveal' || g.phase === 'end') && r?.grades && (
@@ -943,7 +948,7 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
         </div>
         <p class="muted small">
           {g.mode === 'buzzer'
-            ? 'Le premier qui buzze coupe la musique et répond à voix haute. Tu arbitres aussi : quand un autre joueur buzze, tu vois la réponse, donc tu ne peux plus buzzer sur ce morceau. Raté : il est éliminé pour ce morceau et la musique reprend.'
+            ? 'Le premier qui buzze coupe la musique et écrit sa réponse (20 s). Bon titre ou bon artiste : il gagne les points. Raté : la musique reprend et il ne peut plus buzzer avant qu’un autre joueur ait buzzé.'
             : g.mode === 'turns'
               ? 'Chaque joueur choisit à son tour un morceau que les autres doivent deviner.'
               : 'Les morceaux sont tirés au hasard.'}
