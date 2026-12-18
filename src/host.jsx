@@ -33,7 +33,7 @@ import {
 const SAVE_KEY = 'bt.host.game';
 const HOST_PID = 'host';
 const INTRO_MS = 5000;
-const BUZZ_ANSWER_MS = 20000;
+const BUZZ_ANSWER_MS = 10000;
 
 function shuffle(a) {
   const arr = [...a];
@@ -948,7 +948,7 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
         </div>
         <p class="muted small">
           {g.mode === 'buzzer'
-            ? 'Le premier qui buzze coupe la musique et écrit sa réponse (20 s). Bon titre ou bon artiste : il gagne les points. Raté : la musique reprend et il ne peut plus buzzer avant qu’un autre joueur ait buzzé.'
+            ? 'Le premier qui buzze coupe la musique et écrit sa réponse (10 s). Bon titre ou bon artiste : il gagne les points. Raté : la musique reprend et il ne peut plus buzzer avant qu’un autre joueur ait buzzé.'
             : g.mode === 'turns'
               ? 'Chaque joueur choisit à son tour un morceau que les autres doivent deviner.'
               : 'Les morceaux sont tirés au hasard.'}

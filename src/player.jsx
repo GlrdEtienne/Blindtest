@@ -154,7 +154,7 @@ export function Player({ code, name, onExit }) {
 
       {s?.phase === 'buzzed' && (
         <>
-          <Countdown endsAt={buzzEndsAt} durationMs={20000} />
+          <Countdown endsAt={buzzEndsAt} durationMs={10000} />
           {s.buzzerId === pid ? (
             <>
               <p class="buzzed-name center">🎤 À toi !</p>
