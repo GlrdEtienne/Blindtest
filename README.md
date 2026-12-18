@@ -29,6 +29,13 @@ Le jeu est une appli web installable (PWA) : https://glrdetienne.github.io/Blind
 Les réponses sont en saisie libre et corrigées avec tolérance aux fautes.
 L'hôte vérifie et peut corriger chaque réponse avant de valider les points.
 
+### Profils et palmarès
+
+Chaque joueur garde ses stats d'une partie à l'autre (parties, victoires, podiums,
+moyenne, record, titres trouvés) tant qu'il rejoint avec le même prénom.
+Les profils sont enregistrés sur le téléphone de l'hôte : on peut les sauvegarder
+dans un fichier et les restaurer, et fusionner deux profils d'une même personne.
+
 ## Installer sur le téléphone
 
 - **iPhone** : ouvrir le lien dans Safari → Partager → « Sur l'écran d'accueil ».

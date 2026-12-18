@@ -377,3 +377,58 @@ input[type='checkbox'] {
   height: 22px;
   accent-color: var(--accent);
 }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.stats b {
+  display: block;
+  font-size: 1.3rem;
+}
+
+.stats span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+table.lb {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.lb th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8rem;
+  padding-bottom: 4px;
+}
+
+.lb td {
+  padding: 7px 4px 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.lb tr.me td {
+  color: var(--accent2);
+}
+
+.row-buttons.wrap {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+label.btn.file {
+  display: inline-block;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+label.btn.file input {
+  display: none;
+}

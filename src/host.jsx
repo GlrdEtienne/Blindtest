@@ -7,8 +7,19 @@ import * as sp from './spotify.js';
 import { createHost, randomCode } from './net.js';
 import { autoGrade, computePoints } from './scoring.js';
 import {
+  applyGame,
+  exportProfiles,
+  importProfiles,
+  leaderboard,
+  loadProfiles,
+  mergeProfiles,
+  profileKey,
+  saveProfiles,
+} from './profiles.js';
+import {
   AnswerForm,
   Countdown,
+  Leaderboard,
   RoundResults,
   Scoreboard,
   SearchPicker,
@@ -109,6 +120,8 @@ export function Host({ resume, hostName, onExit }) {
       remainingMs: g.phase === 'playing' && r ? Math.max(0, r.startedAt + r.durationMs - Date.now()) : null,
       durationMs: r?.durationMs || g.settings.durationSec * 1000,
       myAnswer: r?.answers[pid] || null,
+      profile: g.phase === 'lobby' || g.phase === 'end' ? loadProfiles()[profileKey(g.players[pid]?.name)] || null : null,
+      leaderboard: g.phase === 'lobby' || g.phase === 'end' ? leaderboard(loadProfiles()) : null,
       reveal:
         (g.phase === 'reveal' || g.phase === 'end') && r?.grades
           ? { track: r.track, grades: r.grades, answers: r.answers, durationMs: r.durationMs, validated: r.validated }
@@ -196,6 +209,7 @@ export function Host({ resume, hostName, onExit }) {
 
   const nextRound = async () => {
     if (g.roundNo >= g.totalRounds) {
+      recordGame();
       g.phase = 'end';
       commit();
       sp.pause(g.deviceId);
@@ -222,11 +236,24 @@ export function Host({ resume, hostName, onExit }) {
     await startRound(g.deck[i]);
   };
 
+  // Fin de partie : on met à jour les profils (une seule fois par partie).
+  const recordGame = () => {
+    if (g.recorded) return;
+    g.recorded = true;
+    const playing = Object.values(g.players).filter((p) => (p.pid !== HOST_PID || g.hostPlays) && g.stats?.[p.pid]);
+    saveProfiles(applyGame(loadProfiles(), playing.map((p) => ({ name: p.name, score: p.score, ...g.stats[p.pid] }))));
+  };
+
   const validate = () => {
     const r = g.round;
     if (!r || r.validated) return;
+    g.stats = g.stats || {};
     for (const [pid, grade] of Object.entries(r.grades)) {
       if (g.players[pid]) g.players[pid].score += computePoints(grade, r.durationMs).total;
+      const st = (g.stats[pid] = g.stats[pid] || { titles: 0, artists: 0, rounds: 0 });
+      st.rounds += 1;
+      if (grade.title) st.titles += 1;
+      if (grade.main) st.artists += 1;
     }
     r.validated = true;
     commit();
@@ -235,6 +262,8 @@ export function Host({ resume, hostName, onExit }) {
   const startGame = async () => {
     setError(null);
     for (const p of Object.values(g.players)) p.score = 0;
+    g.stats = {};
+    g.recorded = false;
     const conns = netRef.current?.connected() || new Set();
     if (g.mode === 'classic') {
       if (!g.deck.length) return setError("Choisis d'abord une playlist.");
@@ -442,6 +471,7 @@ export function Host({ resume, hostName, onExit }) {
         <>
           <h2 class="center">🏆 Partie terminée</h2>
           <Scoreboard players={players} me={HOST_PID} title="Classement final" />
+          <Leaderboard rows={leaderboard(loadProfiles())} highlight={players.map((p) => profileKey(p.name))} />
           <button
             class="btn primary"
             onClick={() => {
@@ -773,6 +803,8 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
         <DevicePicker g={g} commit={commit} setError={setError} />
       </div>
 
+      <ProfilesManager commit={commit} highlight={players.map((p) => profileKey(p.name))} />
+
       <button
         class="btn primary big"
         disabled={starting}
@@ -784,6 +816,103 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
       >
         {starting ? 'Lancement…' : 'Lancer la partie ▶'}
       </button>
+    </>
+  );
+}
+
+function ProfilesManager({ commit, highlight }) {
+  const [edit, setEdit] = useState(false);
+  const [mergeFrom, setMergeFrom] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const profiles = loadProfiles();
+  const rows = leaderboard(profiles);
+  const update = (next) => {
+    saveProfiles(next);
+    commit();
+  };
+  return (
+    <>
+      <Leaderboard rows={rows} highlight={highlight} />
+      <div class="card">
+        <div class="row-buttons wrap">
+          <button class="btn small ghost" onClick={() => (setEdit(!edit), setMergeFrom(null))}>
+            {edit ? 'Terminer' : 'Gérer les profils'}
+          </button>
+          <button class="btn small ghost" onClick={exportProfiles} disabled={!rows.length}>
+            Sauvegarder (fichier)
+          </button>
+          <label class="btn small ghost file">
+            Restaurer
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={async (e) => {
+                const f = e.currentTarget.files?.[0];
+                if (!f || !confirm('Remplacer tous les profils par ceux du fichier ?')) return;
+                try {
+                  await importProfiles(f);
+                  setMsg('Profils restaurés.');
+                  commit();
+                } catch (ex) {
+                  setMsg(ex.message);
+                }
+              }}
+            />
+          </label>
+        </div>
+        {msg && <p class="muted small">{msg}</p>}
+        {edit && (
+          <>
+            <p class="muted small">
+              {mergeFrom
+                ? `Fusionner « ${profiles[mergeFrom]?.name} » dans quel profil ?`
+                : "Quelqu'un a joué sous deux prénoms ? Fusionne ses profils. Le profil gardé est celui dans lequel on fusionne."}
+            </p>
+            {rows.map((p) => (
+              <div class="row" key={p.key}>
+                <span>{p.name}</span>
+                <span class="row-buttons">
+                  {mergeFrom ? (
+                    mergeFrom !== p.key && (
+                      <button
+                        class="btn small"
+                        onClick={() => {
+                          update(mergeProfiles(profiles, mergeFrom, p.key));
+                          setMergeFrom(null);
+                        }}
+                      >
+                        Dans celui-ci
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      <button class="btn small ghost" onClick={() => setMergeFrom(p.key)}>
+                        Fusionner
+                      </button>
+                      <button
+                        class="btn small ghost"
+                        onClick={() => {
+                          if (!confirm(`Supprimer le profil de ${p.name} ?`)) return;
+                          const next = { ...profiles };
+                          delete next[p.key];
+                          update(next);
+                        }}
+                      >
+                        Supprimer
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+            ))}
+            {mergeFrom && (
+              <button class="btn small ghost" onClick={() => setMergeFrom(null)}>
+                Annuler
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </>
   );
 }

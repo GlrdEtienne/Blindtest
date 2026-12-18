@@ -231,3 +231,60 @@ export function SearchPicker({ onSearch, onPick, hint }) {
     </div>
   );
 }
+
+export function ProfileCard({ profile, name }) {
+  if (!profile) {
+    return (
+      <div class="card center">
+        <p class="small muted">Nouveau profil : tes scores seront gardés pour les prochaines parties tant que tu joues sous le prénom « {name} ».</p>
+      </div>
+    );
+  }
+  const avg = profile.games ? Math.round(profile.points / profile.games) : 0;
+  return (
+    <div class="card">
+      <h3>Ton profil</h3>
+      <div class="stats">
+        <div><b>{profile.games}</b><span>parties</span></div>
+        <div><b>{profile.wins}</b><span>victoires</span></div>
+        <div><b>{profile.podiums}</b><span>podiums</span></div>
+        <div><b>{avg}</b><span>pts / partie</span></div>
+        <div><b>{profile.best}</b><span>record</span></div>
+        <div><b>{profile.titles}</b><span>titres trouvés</span></div>
+      </div>
+    </div>
+  );
+}
+
+export function Leaderboard({ rows, highlight = [] }) {
+  if (!rows?.length) return null;
+  return (
+    <div class="card">
+      <h3>🏆 Palmarès de toutes les parties</h3>
+      <table class="lb">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Joueur</th>
+            <th title="Victoires">🥇</th>
+            <th title="Parties">Parties</th>
+            <th title="Points en moyenne par partie">Moy.</th>
+            <th title="Meilleur score sur une partie">Record</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p, i) => (
+            <tr key={p.key} class={highlight.includes(p.key) ? 'me' : ''}>
+              <td class="muted">{i + 1}</td>
+              <td>{p.name}</td>
+              <td>{p.wins}</td>
+              <td>{p.games}</td>
+              <td>{p.games ? Math.round(p.points / p.games) : 0}</td>
+              <td>{p.best}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
