@@ -209,9 +209,26 @@ export async function likedTracks(max = 500) {
   return out;
 }
 
-export async function searchTracks(q) {
-  const data = await api('/search', { query: { q, type: 'track', limit: 10 } });
+export async function searchTracks(q, offset = 0) {
+  const data = await api('/search', { query: { q, type: 'track', limit: 10, offset } });
   return (data?.tracks?.items || []).map(toTrack).filter(Boolean);
+}
+
+// Récupère jusqu'à `max` morceaux pour une recherche (10 par page, limite Spotify).
+export async function searchMany(q, max = 100) {
+  const out = [];
+  const seen = new Set();
+  for (let offset = 0; offset < max; offset += 10) {
+    const page = await searchTracks(q, offset);
+    for (const t of page) {
+      if (!seen.has(t.id)) {
+        seen.add(t.id);
+        out.push(t);
+      }
+    }
+    if (page.length < 10) break;
+  }
+  return out;
 }
 
 export async function devices() {

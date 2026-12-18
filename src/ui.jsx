@@ -54,7 +54,7 @@ export function Countdown({ endsAt, durationMs }) {
   );
 }
 
-export function AnswerForm({ onSubmit, sent }) {
+export function AnswerForm({ onSubmit, sent, submitLabel = 'Valider ma réponse' }) {
   const [title, setTitle] = useState('');
   const [artists, setArtists] = useState('');
   const [year, setYear] = useState('');
@@ -95,8 +95,8 @@ export function AnswerForm({ onSubmit, sent }) {
         Année <span class="pts">{POINTS.yearExact} ou {POINTS.yearClose} à ±2</span>
         <input value={year} onInput={(e) => setYear(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))} inputmode="numeric" placeholder="ex : 2013" />
       </label>
-      <button class="btn primary" type="submit">Valider ma réponse</button>
-      <p class="muted small">Une seule réponse par morceau : plus tu réponds vite, plus tu gagnes de bonus (jusqu'à {POINTS.speedMax} pts).</p>
+      <button class="btn primary" type="submit">{submitLabel}</button>
+      {submitLabel === 'Valider ma réponse' && <p class="muted small">Une seule réponse par morceau : plus tu réponds vite, plus tu gagnes de bonus (jusqu'à {POINTS.speedMax} pts).</p>}
     </form>
   );
 }
@@ -170,19 +170,21 @@ export function Scoreboard({ players, me, title = 'Classement' }) {
   );
 }
 
-export function SearchPicker({ onSearch, onPick, hint }) {
+export const RANDOM_QUERY = '*hasard*';
+
+export function SearchPicker({ onSearch, onPick, hint, randomButton }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [chosen, setChosen] = useState(null);
-  const search = async (e) => {
-    e.preventDefault();
-    if (!q.trim()) return;
+  const search = async (e, query = q.trim()) => {
+    e?.preventDefault();
+    if (!query) return;
     setBusy(true);
     setErr(null);
     try {
-      setItems(await onSearch(q.trim()));
+      setItems(await onSearch(query));
     } catch (ex) {
       setErr(ex.message || 'Recherche impossible');
     }
@@ -207,6 +209,11 @@ export function SearchPicker({ onSearch, onPick, hint }) {
           {busy ? '…' : 'Chercher'}
         </button>
       </form>
+      {randomButton && (
+        <button class="btn small ghost" disabled={busy} onClick={() => search(null, RANDOM_QUERY)}>
+          🎲 Me proposer 10 morceaux au hasard
+        </button>
+      )}
       {err && <p class="error">{err}</p>}
       {items && items.length === 0 && <p class="muted">Aucun résultat.</p>}
       {items?.map((t) => (
@@ -286,6 +293,23 @@ export function Leaderboard({ rows, highlight = [] }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+export function BuzzAttempts({ attempts }) {
+  if (!attempts?.length) return null;
+  return (
+    <div class="card">
+      <h3>Mauvaises réponses</h3>
+      {attempts.map((a, i) => (
+        <div class="small" key={i}>
+          ❌ <b>{a.name}</b> :{' '}
+          {a.timeout || !a.answer
+            ? 'trop lent'
+            : `« ${a.answer.title || '—'} » · ${a.answer.artists || '—'}${a.answer.year ? ` · ${a.answer.year}` : ''}`}
+        </div>
+      ))}
     </div>
   );
 }

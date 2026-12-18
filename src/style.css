@@ -462,3 +462,13 @@ label.btn.file input {
   margin: 4px 0;
   color: var(--accent2);
 }
+
+.pool {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+label.inline select {
+  max-width: 62%;
+}
