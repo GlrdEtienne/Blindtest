@@ -30,6 +30,7 @@ import {
 
 const SAVE_KEY = 'bt.host.game';
 const HOST_PID = 'host';
+const INTRO_MS = 5000;
 
 function shuffle(a) {
   const arr = [...a];
@@ -80,22 +81,27 @@ export function Host({ resume, hostName, onExit }) {
   const [error, setError] = useState(null);
   const netRef = useRef(null);
   const timerRef = useRef(null);
+  const musicTimerRef = useRef(null);
   const g = gameRef.current;
   if (g.phase === 'loading') g.phase = g.mode === 'turns' ? 'picking' : 'between';
 
   useWakeLock(true);
 
   // ---------- état partagé ----------
+  // En mode Buzzer, l'hôte est l'arbitre : il ne joue pas.
+  const hostIsPlayer = () => g.hostPlays && g.mode !== 'buzzer';
+  const usesDeck = () => g.mode === 'classic' || g.mode === 'buzzer';
+
   const eligible = () => {
     const r = g.round;
     return Object.keys(g.players).filter(
-      (pid) => pid !== r?.chooserId && (pid !== HOST_PID || g.hostPlays),
+      (pid) => pid !== r?.chooserId && (pid !== HOST_PID || hostIsPlayer()),
     );
   };
 
   const publicPlayers = (conns = netRef.current?.connected() || new Set()) =>
     Object.values(g.players)
-      .filter((p) => p.pid !== HOST_PID || g.hostPlays)
+      .filter((p) => p.pid !== HOST_PID || hostIsPlayer())
       .map((p) => ({
         pid: p.pid,
         name: p.name,
@@ -118,6 +124,10 @@ export function Host({ resume, hostName, onExit }) {
       chooserId: r?.chooserId || null,
       chooserName: r?.chooserId ? g.players[r.chooserId]?.name : null,
       remainingMs: g.phase === 'playing' && r ? Math.max(0, r.startedAt + r.durationMs - Date.now()) : null,
+      buzzerId: r?.buzz?.pid || null,
+      buzzerName: r?.buzz ? g.players[r.buzz.pid]?.name : null,
+      lockedOut: !!r?.locked?.includes(pid),
+      intro: !!r?.introMs,
       durationMs: r?.durationMs || g.settings.durationSec * 1000,
       myAnswer: r?.answers[pid] || null,
       profile: g.phase === 'lobby' || g.phase === 'end' ? loadProfiles()[profileKey(g.players[pid]?.name)] || null : null,
@@ -143,13 +153,95 @@ export function Host({ resume, hostName, onExit }) {
   // ---------- déroulement d'un morceau ----------
   const toReveal = () => {
     const r = g.round;
-    if (!r || g.phase !== 'playing') return;
+    if (!r || (g.phase !== 'playing' && g.phase !== 'buzzed')) return;
     clearTimeout(timerRef.current);
-    r.grades = {};
-    for (const pid of eligible()) r.grades[pid] = autoGrade(r.answers[pid], r.track);
+    clearTimeout(musicTimerRef.current);
+    if (g.mode === 'buzzer') {
+      // Seule la bonne réponse au buzzer est notée (déjà vérifiée par l'hôte).
+      r.grades = r.grades || {};
+    } else {
+      r.grades = {};
+      for (const pid of eligible()) r.grades[pid] = autoGrade(r.answers[pid], r.track);
+    }
     r.validated = false;
     g.phase = 'reveal';
+    // On remet la musique pour que tout le monde l'entende à la révélation.
+    if (r.musicPaused) {
+      r.musicPaused = false;
+      sp.resume(g.deviceId);
+    }
     commit();
+    if (g.mode === 'buzzer') validate();
+  };
+
+  // Mode Intro : coupe la musique après les premières secondes.
+  const armIntro = () => {
+    clearTimeout(musicTimerRef.current);
+    const r = g.round;
+    if (!r?.introMs || g.phase !== 'playing') return;
+    const left = r.introMs - (Date.now() - r.startedAt);
+    if (left <= 0) return;
+    musicTimerRef.current = setTimeout(() => {
+      if (g.round !== r || g.phase !== 'playing') return;
+      r.musicPaused = true;
+      sp.pause(g.deviceId);
+    }, left);
+  };
+
+  // ---------- mode Buzzer ----------
+  const onBuzz = (pid) => {
+    const r = g.round;
+    if (g.mode !== 'buzzer' || g.phase !== 'playing' || !r || r.locked.includes(pid) || !g.players[pid]) return;
+    clearTimeout(timerRef.current);
+    clearTimeout(musicTimerRef.current);
+    const now = Date.now();
+    r.buzz = { pid, t: now - r.startedAt, remaining: Math.max(0, r.startedAt + r.durationMs - now) };
+    r.pending = {
+      title: false,
+      main: false,
+      feats: 0,
+      featsTotal: Math.max(0, r.track.artists.length - 1),
+      year: null,
+      t: r.buzz.t,
+    };
+    g.phase = 'buzzed';
+    if (!r.musicPaused) {
+      r.musicPaused = true;
+      sp.pause(g.deviceId);
+    }
+    commit();
+  };
+
+  const buzzRight = () => {
+    const r = g.round;
+    if (g.phase !== 'buzzed' || !r?.buzz) return;
+    r.grades = { [r.buzz.pid]: r.pending };
+    toReveal();
+  };
+
+  const buzzWrong = () => {
+    const r = g.round;
+    if (g.phase !== 'buzzed' || !r?.buzz) return;
+    r.locked.push(r.buzz.pid);
+    const remaining = r.buzz.remaining;
+    r.buzz = null;
+    r.pending = null;
+    const stillIn = eligible().filter((pid) => !r.locked.includes(pid));
+    if (stillIn.length === 0 || remaining <= 0) {
+      toReveal();
+      return;
+    }
+    // On reprend le chrono et la musique là où ils en étaient.
+    r.startedAt = Date.now() - (r.durationMs - remaining);
+    g.phase = 'playing';
+    const elapsed = r.durationMs - remaining;
+    if (!r.introMs || elapsed < r.introMs) {
+      r.musicPaused = false;
+      sp.resume(g.deviceId);
+    }
+    commit();
+    armTimer();
+    armIntro();
   };
 
   const armTimer = () => {
@@ -196,10 +288,23 @@ export function Host({ resume, hostName, onExit }) {
       g.phase = 'loading';
       commit();
       const durationMs = await playTrack(track);
-      g.round = { track, chooserId, startedAt: Date.now(), durationMs, answers: {}, grades: null, validated: false };
+      g.round = {
+        track,
+        chooserId,
+        startedAt: Date.now(),
+        durationMs,
+        answers: {},
+        grades: null,
+        validated: false,
+        introMs: g.settings.start === 'intro' ? INTRO_MS : 0,
+        musicPaused: false,
+        locked: [],
+        buzz: null,
+      };
       g.phase = 'playing';
       commit();
       armTimer();
+      armIntro();
     } catch (e) {
       setError(e.message);
       g.phase = g.mode === 'turns' ? 'picking' : 'between';
@@ -217,7 +322,7 @@ export function Host({ resume, hostName, onExit }) {
       return;
     }
     g.roundNo += 1;
-    if (g.mode === 'classic') {
+    if (usesDeck()) {
       const track = g.deck[(g.roundNo - 1) % g.deck.length];
       await startRound(track);
     } else {
@@ -240,8 +345,10 @@ export function Host({ resume, hostName, onExit }) {
   const recordGame = () => {
     if (g.recorded) return;
     g.recorded = true;
-    const playing = Object.values(g.players).filter((p) => (p.pid !== HOST_PID || g.hostPlays) && g.stats?.[p.pid]);
-    saveProfiles(applyGame(loadProfiles(), playing.map((p) => ({ name: p.name, score: p.score, ...g.stats[p.pid] }))));
+    const playing = Object.values(g.players).filter(
+      (p) => (p.pid !== HOST_PID || hostIsPlayer()) && (g.stats?.[p.pid] || g.mode === 'buzzer'),
+    );
+    saveProfiles(applyGame(loadProfiles(), playing.map((p) => ({ name: p.name, score: p.score, ...(g.stats?.[p.pid] || {}) }))));
   };
 
   const validate = () => {
@@ -265,7 +372,7 @@ export function Host({ resume, hostName, onExit }) {
     g.stats = {};
     g.recorded = false;
     const conns = netRef.current?.connected() || new Set();
-    if (g.mode === 'classic') {
+    if (usesDeck()) {
       if (!g.deck.length) return setError("Choisis d'abord une playlist.");
       g.deck = shuffle(g.deck);
       g.totalRounds = Math.min(g.settings.rounds, g.deck.length);
@@ -309,6 +416,9 @@ export function Host({ resume, hostName, onExit }) {
         commit();
         maybeEarlyReveal();
         break;
+      case 'buzz':
+        onBuzz(pid);
+        break;
       case 'search':
         if (g.phase !== 'picking' || r?.chooserId !== pid) return;
         try {
@@ -349,7 +459,10 @@ export function Host({ resume, hostName, onExit }) {
       },
     });
     netRef.current = net;
-    if (g.phase === 'playing') armTimer();
+    if (g.phase === 'playing') {
+      armTimer();
+      armIntro();
+    }
     const heartbeat = setInterval(() => commit(), 5000);
     return () => {
       clearInterval(heartbeat);
@@ -426,7 +539,16 @@ export function Host({ resume, hostName, onExit }) {
       {g.phase === 'playing' && r && (
         <>
           <Countdown endsAt={r.startedAt + r.durationMs} durationMs={r.durationMs} />
-          {g.hostPlays && r.chooserId !== HOST_PID ? (
+          {r.introMs > 0 && <p class="muted small center">Mode Intro : la musique s'arrête après {r.introMs / 1000} s.</p>}
+          {g.mode === 'buzzer' && (
+            <div class="card center">
+              <p class="big">🔴 En attente d'un buzz…</p>
+              {r.locked.length > 0 && (
+                <p class="muted small">Éliminés sur ce morceau : {r.locked.map((pid) => g.players[pid]?.name).join(', ')}</p>
+              )}
+            </div>
+          )}
+          {hostIsPlayer() && r.chooserId !== HOST_PID ? (
             <AnswerForm
               sent={r.answers[HOST_PID]}
               onSubmit={(a) => {
@@ -447,6 +569,35 @@ export function Host({ resume, hostName, onExit }) {
             </button>
           </div>
         </>
+      )}
+
+      {g.phase === 'buzzed' && r?.buzz && (
+        <div class="card center">
+          <p class="buzzed-name">🔔 {g.players[r.buzz.pid]?.name}</p>
+          <p class="muted">a buzzé en {(r.buzz.t / 1000).toFixed(1)} s : écoute sa réponse !</p>
+          <TrackCard track={r.track} />
+          <p class="muted small">Coche ce qu'il ou elle a trouvé :</p>
+          <GradeChips
+            grade={r.pending}
+            durationMs={r.durationMs}
+            onChange={(patch) => {
+              Object.assign(r.pending, patch);
+              commit();
+            }}
+          />
+          <div class="row-buttons">
+            <button class="btn" onClick={buzzWrong}>
+              ✗ Raté, on continue
+            </button>
+            <button
+              class="btn primary"
+              disabled={!r.pending.title && !r.pending.main && !r.pending.feats && !r.pending.year}
+              onClick={buzzRight}
+            >
+              ✓ Valider (+{computePoints(r.pending, r.durationMs).total})
+            </button>
+          </div>
+        </div>
       )}
 
       {(g.phase === 'reveal' || g.phase === 'end') && r?.grades && (
@@ -503,6 +654,31 @@ function HostPicksInstead({ onPick }) {
   return <SearchPicker onSearch={sp.searchTracks} onPick={onPick} />;
 }
 
+const cycleYear = (y) => (y === 'exact' ? 'close' : y === 'close' ? null : 'exact');
+
+function GradeChips({ grade, durationMs, onChange }) {
+  const pts = computePoints(grade, durationMs);
+  return (
+    <div class="chips">
+      <button class={`chip ${grade.title ? 'on' : ''}`} onClick={() => onChange({ title: !grade.title })}>
+        Titre {grade.title ? '✓' : '✗'}
+      </button>
+      <button class={`chip ${grade.main ? 'on' : ''}`} onClick={() => onChange({ main: !grade.main })}>
+        Artiste {grade.main ? '✓' : '✗'}
+      </button>
+      {grade.featsTotal > 0 && (
+        <button class={`chip ${grade.feats ? 'on' : ''}`} onClick={() => onChange({ feats: (grade.feats + 1) % (grade.featsTotal + 1) })}>
+          Feat {grade.feats}/{grade.featsTotal}
+        </button>
+      )}
+      <button class={`chip ${grade.year ? 'on' : ''}`} onClick={() => onChange({ year: cycleYear(grade.year) })}>
+        Année {grade.year === 'exact' ? '✓' : grade.year === 'close' ? '±2' : '✗'}
+      </button>
+      {pts.detail.speed > 0 && <span class="chip on">⚡ +{pts.detail.speed}</span>}
+    </div>
+  );
+}
+
 function GradeEditor({ g, commit, onValidate }) {
   const r = g.round;
   const rows = Object.keys(r.grades);
@@ -510,7 +686,6 @@ function GradeEditor({ g, commit, onValidate }) {
     r.grades[pid] = { ...r.grades[pid], ...patch };
     commit();
   };
-  const cycleYear = (y) => (y === 'exact' ? 'close' : y === 'close' ? null : 'exact');
   return (
     <div class="card">
       <h3>Vérifie les réponses</h3>
@@ -534,26 +709,7 @@ function GradeEditor({ g, commit, onValidate }) {
                 'pas de réponse'
               )}
             </div>
-            <div class="chips">
-              <button class={`chip ${grade.title ? 'on' : ''}`} onClick={() => set(pid, { title: !grade.title })}>
-                Titre {grade.title ? '✓' : '✗'}
-              </button>
-              <button class={`chip ${grade.main ? 'on' : ''}`} onClick={() => set(pid, { main: !grade.main })}>
-                Artiste {grade.main ? '✓' : '✗'}
-              </button>
-              {grade.featsTotal > 0 && (
-                <button
-                  class={`chip ${grade.feats ? 'on' : ''}`}
-                  onClick={() => set(pid, { feats: (grade.feats + 1) % (grade.featsTotal + 1) })}
-                >
-                  Feat {grade.feats}/{grade.featsTotal}
-                </button>
-              )}
-              <button class={`chip ${grade.year ? 'on' : ''}`} onClick={() => set(pid, { year: cycleYear(grade.year) })}>
-                Année {grade.year === 'exact' ? '✓' : grade.year === 'close' ? '±2' : '✗'}
-              </button>
-              {pts.detail.speed > 0 && <span class="chip on">⚡ +{pts.detail.speed}</span>}
-            </div>
+            <GradeChips grade={grade} durationMs={r.durationMs} onChange={(patch) => set(pid, patch)} />
           </div>
         );
       })}
@@ -751,10 +907,17 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
           <button class={`chip ${g.mode === 'turns' ? 'on' : ''}`} onClick={() => ((g.mode = 'turns'), commit())}>
             🔁 Chacun son tour
           </button>
+          <button class={`chip ${g.mode === 'buzzer' ? 'on' : ''}`} onClick={() => ((g.mode = 'buzzer'), commit())}>
+            🔔 Buzzer
+          </button>
         </div>
-        {g.mode === 'classic' ? (
+        {g.mode !== 'turns' ? (
           <>
-            <p class="muted small">Les morceaux sont tirés au hasard dans une playlist.</p>
+            <p class="muted small">
+              {g.mode === 'buzzer'
+                ? "Le premier qui buzze coupe la musique et répond à voix haute. Tu arbitres depuis ce téléphone (tu ne joues pas). Raté : il est éliminé pour ce morceau et la musique reprend."
+                : 'Les morceaux sont tirés au hasard dans une playlist.'}
+            </p>
             <SourcePicker g={g} commit={commit} setError={setError} />
             <label class="inline">
               Nombre de morceaux
@@ -791,6 +954,7 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
           <select value={s.start} onChange={(e) => setS({ start: e.currentTarget.value })}>
             <option value="random">au hasard dans le morceau</option>
             <option value="begin">au début</option>
+            <option value="intro">Mode Intro : 5 premières secondes seulement</option>
           </select>
         </label>
       </div>
