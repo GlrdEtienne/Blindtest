@@ -111,7 +111,25 @@ export function Player({ code, name, onExit }) {
       {s?.phase === 'playing' && (
         <>
           <Countdown endsAt={endsAt} durationMs={s.durationMs} />
-          {meIsChooser ? (
+          {s.intro && <p class="muted small center">Mode Intro : seulement les 5 premières secondes 👂</p>}
+          {s.mode === 'buzzer' ? (
+            s.lockedOut ? (
+              <div class="card center">
+                <p class="big">❌ Raté !</p>
+                <p class="muted">Tu ne peux plus buzzer sur ce morceau.</p>
+              </div>
+            ) : (
+              <button
+                class="buzzer"
+                onPointerDown={() => {
+                  navigator.vibrate?.(80);
+                  netRef.current.send({ type: 'buzz' });
+                }}
+              >
+                BUZZ
+              </button>
+            )
+          ) : meIsChooser ? (
             <div class="card center">
               <p class="big">C'est ton morceau qui passe 😏</p>
               <p class="muted">Tu ne réponds pas sur ce tour.</p>
@@ -120,6 +138,23 @@ export function Player({ code, name, onExit }) {
             <AnswerForm key={s.roundNo} sent={s.myAnswer} onSubmit={(a) => netRef.current.send({ type: 'answer', ...a })} />
           )}
         </>
+      )}
+
+      {s?.phase === 'buzzed' && (
+        <div class="card center">
+          {s.buzzerId === pid ? (
+            <>
+              <p class="buzzed-name">🎤 À toi !</p>
+              <p class="big">Donne ta réponse à voix haute</p>
+              <p class="muted">Titre, artiste(s), année…</p>
+            </>
+          ) : (
+            <>
+              <p class="buzzed-name">🔔 {s.buzzerName}</p>
+              <p class="muted">a buzzé ! Écoute sa réponse…</p>
+            </>
+          )}
+        </div>
       )}
 
       {(s?.phase === 'reveal' || s?.phase === 'end') && s.reveal && (

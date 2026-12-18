@@ -134,6 +134,7 @@ export function RoundResults({ reveal, players, me }) {
   return (
     <div class="card">
       <h3>Résultats du morceau {reveal.validated ? '' : <span class="muted small">(en cours de vérification par l'hôte)</span>}</h3>
+      {rows.length === 0 && <p class="muted">Personne n'a trouvé ce morceau.</p>}
       {rows.map(({ p, g, ans, pts }) => (
         <div class={`row ${p.pid === me ? 'me' : ''}`} key={p.pid}>
           <div>

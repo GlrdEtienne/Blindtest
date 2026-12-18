@@ -15,6 +15,10 @@ Le jeu est une appli web installable (PWA) : https://glrdetienne.github.io/Blind
 
 - **Classique** : morceaux tirés au hasard dans une playlist de l'hôte (ou ses titres likés).
 - **Chacun son tour** : chaque joueur choisit à son tour un morceau, les autres devinent.
+- **Buzzer** : le premier qui buzze coupe la musique et répond à voix haute, l'hôte arbitre.
+  Raté : il est éliminé pour ce morceau et la musique reprend.
+
+Option **Intro** (tous modes) : seulement les 5 premières secondes du morceau.
 
 ### Barème
 
