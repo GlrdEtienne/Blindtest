@@ -91,8 +91,7 @@ export function Host({ resume, hostName, onExit }) {
   useWakeLock(true);
 
   // ---------- état partagé ----------
-  // En mode Buzzer, l'hôte est l'arbitre : il ne joue pas.
-  const hostIsPlayer = () => g.hostPlays && g.mode !== 'buzzer';
+  const hostIsPlayer = () => g.hostPlays;
   const usesDeck = () => g.mode === 'classic' || g.mode === 'buzzer';
 
   const eligible = () => {
@@ -209,6 +208,8 @@ export function Host({ resume, hostName, onExit }) {
       t: r.buzz.t,
     };
     g.phase = 'buzzed';
+    // L'hôte qui joue voit le morceau pour arbitrer : il ne peut plus buzzer dessus.
+    if (pid !== HOST_PID && hostIsPlayer() && !r.locked.includes(HOST_PID)) r.locked.push(HOST_PID);
     if (!r.musicPaused) {
       r.musicPaused = true;
       sp.pause(g.deviceId);
@@ -567,7 +568,15 @@ export function Host({ resume, hostName, onExit }) {
               )}
             </div>
           )}
-          {hostIsPlayer() && r.chooserId !== HOST_PID ? (
+          {g.mode === 'buzzer' && hostIsPlayer() && !r.locked.includes(HOST_PID) ? (
+            <button class="buzzer" onPointerDown={() => onBuzz(HOST_PID)}>
+              BUZZ
+            </button>
+          ) : g.mode === 'buzzer' && hostIsPlayer() ? (
+            <div class="card center">
+              <p class="muted">Tu ne peux plus buzzer sur ce morceau.</p>
+            </div>
+          ) : hostIsPlayer() && r.chooserId !== HOST_PID ? (
             <AnswerForm
               sent={r.answers[HOST_PID]}
               onSubmit={(a) => {
@@ -593,7 +602,9 @@ export function Host({ resume, hostName, onExit }) {
       {g.phase === 'buzzed' && r?.buzz && (
         <div class="card center">
           <p class="buzzed-name">🔔 {g.players[r.buzz.pid]?.name}</p>
-          <p class="muted">a buzzé en {(r.buzz.t / 1000).toFixed(1)} s : écoute sa réponse !</p>
+          <p class="muted">
+            a buzzé en {(r.buzz.t / 1000).toFixed(1)} s : {r.buzz.pid === HOST_PID ? 'donne ta réponse à voix haute, puis vérifie ci-dessous.' : 'écoute sa réponse !'}
+          </p>
           <TrackCard track={r.track} />
           <p class="muted small">Coche ce qu'il ou elle a trouvé :</p>
           <GradeChips
@@ -932,7 +943,7 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
         </div>
         <p class="muted small">
           {g.mode === 'buzzer'
-            ? 'Le premier qui buzze coupe la musique et répond à voix haute. Tu arbitres depuis ce téléphone (tu ne joues pas). Raté : il est éliminé pour ce morceau et la musique reprend.'
+            ? 'Le premier qui buzze coupe la musique et répond à voix haute. Tu arbitres aussi : quand un autre joueur buzze, tu vois la réponse, donc tu ne peux plus buzzer sur ce morceau. Raté : il est éliminé pour ce morceau et la musique reprend.'
             : g.mode === 'turns'
               ? 'Chaque joueur choisit à son tour un morceau que les autres doivent deviner.'
               : 'Les morceaux sont tirés au hasard.'}
