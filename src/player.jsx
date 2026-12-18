@@ -101,7 +101,16 @@ export function Player({ code, name, onExit }) {
 
       {s?.phase === 'picking' &&
         (meIsChooser ? (
-          <SearchPicker onSearch={search} onPick={(track) => netRef.current.send({ type: 'pick', track })} hint="Le morceau sera joué sur l'enceinte de l'hôte. Choisis-en un que les autres peuvent trouver !" />
+          <SearchPicker
+            onSearch={search}
+            onPick={(track) => netRef.current.send({ type: 'pick', track })}
+            randomButton={s.source === 'playlist'}
+            hint={
+              s.source === 'playlist'
+                ? "Cherche dans la playlist de l'hôte (titre ou artiste), ou laisse le hasard proposer."
+                : "Cherche dans tout Spotify. Choisis un morceau que les autres peuvent trouver !"
+            }
+          />
         ) : (
           <div class="card center">
             <p class="big">🎧 {s.chooserName} choisit un morceau…</p>

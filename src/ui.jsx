@@ -170,19 +170,21 @@ export function Scoreboard({ players, me, title = 'Classement' }) {
   );
 }
 
-export function SearchPicker({ onSearch, onPick, hint }) {
+export const RANDOM_QUERY = '*hasard*';
+
+export function SearchPicker({ onSearch, onPick, hint, randomButton }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [chosen, setChosen] = useState(null);
-  const search = async (e) => {
-    e.preventDefault();
-    if (!q.trim()) return;
+  const search = async (e, query = q.trim()) => {
+    e?.preventDefault();
+    if (!query) return;
     setBusy(true);
     setErr(null);
     try {
-      setItems(await onSearch(q.trim()));
+      setItems(await onSearch(query));
     } catch (ex) {
       setErr(ex.message || 'Recherche impossible');
     }
@@ -207,6 +209,11 @@ export function SearchPicker({ onSearch, onPick, hint }) {
           {busy ? '…' : 'Chercher'}
         </button>
       </form>
+      {randomButton && (
+        <button class="btn small ghost" disabled={busy} onClick={() => search(null, RANDOM_QUERY)}>
+          🎲 Me proposer 10 morceaux au hasard
+        </button>
+      )}
       {err && <p class="error">{err}</p>}
       {items && items.length === 0 && <p class="muted">Aucun résultat.</p>}
       {items?.map((t) => (

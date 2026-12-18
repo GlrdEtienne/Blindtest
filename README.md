@@ -18,6 +18,10 @@ Le jeu est une appli web installable (PWA) : https://glrdetienne.github.io/Blind
 - **Buzzer** : le premier qui buzze coupe la musique et répond à voix haute, l'hôte arbitre.
   Raté : il est éliminé pour ce morceau et la musique reprend.
 
+Musique, pour chaque mode : **Mes playlists** (une playlist de l'hôte ou ses titres likés)
+ou **Recherche Spotify** (tirage au hasard parmi les résultats d'une ou plusieurs recherches,
+avec filtres par décennie ; en « Chacun son tour », chaque joueur cherche dans tout Spotify).
+
 Option **Intro** (tous modes) : seulement les 5 premières secondes du morceau.
 
 ### Barème
