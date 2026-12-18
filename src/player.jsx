@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { joinRoom } from './net.js';
-import { AnswerForm, Countdown, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
+import { AnswerForm, Countdown, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
 import { computePoints } from './scoring.js';
 
 export function playerId() {
@@ -91,7 +91,9 @@ export function Player({ code, name, onExit }) {
             <p class="big">🎶 Tu es dans la salle !</p>
             <p class="muted">L'hôte va lancer la partie ({s.mode === 'turns' ? 'Chacun son tour' : 'Classique'}).</p>
           </div>
+          <ProfileCard profile={s.profile} name={name} />
           <Scoreboard players={s.players} me={pid} title="Joueurs" />
+          <Leaderboard rows={s.leaderboard} highlight={s.profile ? [s.profile.key] : []} />
         </>
       )}
 
@@ -137,6 +139,12 @@ export function Player({ code, name, onExit }) {
       {s?.phase === 'end' && <h2 class="center">🏆 Partie terminée</h2>}
 
       {s && s.phase !== 'lobby' && <Scoreboard players={s.players} me={pid} title={s.phase === 'end' ? 'Classement final' : 'Classement'} />}
+      {s?.phase === 'end' && (
+        <>
+          <ProfileCard profile={s.profile} name={name} />
+          <Leaderboard rows={s.leaderboard} highlight={s.profile ? [s.profile.key] : []} />
+        </>
+      )}
     </div>
   );
 }
