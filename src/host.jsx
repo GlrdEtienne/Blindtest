@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import QRCode from 'qrcode';
 import * as sp from './spotify.js';
 import { createHost, randomCode } from './net.js';
+import { APP_VERSION } from './config.js';
 import { autoGrade, computePoints, normalize } from './scoring.js';
 import {
   applyGame,
@@ -21,6 +22,8 @@ import {
   BuzzAttempts,
   Countdown,
   Leaderboard,
+  RefreshButton,
+  hardRefresh,
   RANDOM_QUERY,
   RoundResults,
   Scoreboard,
@@ -84,6 +87,7 @@ export function Host({ resume, hostName, onExit }) {
   const [netStatus, setNetStatus] = useState('Ouverture de la salle…');
   const [connected, setConnected] = useState(new Set());
   const [error, setError] = useState(null);
+  const [newerVersion, setNewerVersion] = useState(false);
   const netRef = useRef(null);
   const timerRef = useRef(null);
   const musicTimerRef = useRef(null);
@@ -119,6 +123,7 @@ export function Host({ resume, hostName, onExit }) {
     const r = g.round;
     return {
       type: 'state',
+      version: APP_VERSION,
       you: pid,
       code: g.code,
       phase: g.phase,
@@ -437,6 +442,7 @@ export function Host({ resume, hostName, onExit }) {
     const r = g.round;
     switch (msg.type) {
       case 'hello': {
+        if (msg.version && msg.version !== 'dev' && APP_VERSION !== 'dev' && +msg.version > +APP_VERSION) setNewerVersion(true);
         const name = String(msg.name || 'Joueur').slice(0, 20);
         if (!g.players[pid]) {
           g.players[pid] = { pid, name, score: 0 };
@@ -540,11 +546,23 @@ export function Host({ resume, hostName, onExit }) {
             </span>
           )}
         </div>
-        <button class="btn small ghost" onClick={quit}>
-          Quitter
-        </button>
+        <div class="row-buttons">
+          <RefreshButton />
+          <button class="btn small ghost" onClick={quit}>
+            Quitter
+          </button>
+        </div>
       </header>
       {netStatus && <p class="status">{netStatus}</p>}
+      {newerVersion && (
+        <p class="status">
+          Une nouvelle version du jeu est disponible.{' '}
+          <button class="btn small" onClick={hardRefresh}>
+            Mettre à jour
+          </button>{' '}
+          (la partie reprend où elle en était via « Reprendre la partie »)
+        </p>
+      )}
       {error && <p class="error">{error}</p>}
 
       {g.phase === 'lobby' && <Lobby g={g} players={players} joinUrl={joinUrl} commit={commit} onStart={startGame} setError={setError} />}

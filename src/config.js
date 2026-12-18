@@ -3,3 +3,6 @@
 export const DEFAULT_CLIENT_ID = '4e052857e7094d3f98a4ae489290f02f';
 
 export const PEER_PREFIX = 'blindtest-glrd-';
+
+// eslint-disable-next-line no-undef
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';

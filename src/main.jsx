@@ -3,9 +3,16 @@ import { useEffect, useState } from 'preact/hooks';
 import * as sp from './spotify.js';
 import { Host, loadSavedGame, clearSavedGame } from './host.jsx';
 import { Player } from './player.jsx';
+import { RefreshButton } from './ui.jsx';
 import './style.css';
 
 const params = new URLSearchParams(location.search);
+// Paramètre ajouté par le bouton de mise à jour : on le retire de l'adresse.
+if (params.has('v')) {
+  params.delete('v');
+  const qs = params.toString();
+  history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+}
 
 function Home({ onHost, onJoin, loggedIn, error }) {
   const [code, setCode] = useState((params.get('salle') || localStorage.getItem('bt.lastCode') || '').toUpperCase());
@@ -26,6 +33,9 @@ function Home({ onHost, onJoin, loggedIn, error }) {
 
   return (
     <div class="screen">
+      <div class="home-refresh">
+        <RefreshButton />
+      </div>
       <h1 class="logo">🎵 Blindtest</h1>
       {error && <p class="error">{error}</p>}
 

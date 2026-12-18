@@ -313,3 +313,40 @@ export function BuzzAttempts({ attempts }) {
     </div>
   );
 }
+
+// Vide le cache de l'appli et recharge la dernière version du jeu.
+// La partie en cours n'est pas perdue : le joueur revient dans sa salle,
+// l'hôte la retrouve avec « Reprendre la partie ».
+export async function hardRefresh() {
+  try {
+    if (window.caches) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+    await Promise.all(regs.map((r) => r.unregister()));
+  } catch {
+    // on recharge quand même
+  }
+  const url = new URL(location.href);
+  url.searchParams.set('v', Date.now());
+  location.replace(url.toString());
+}
+
+export function RefreshButton() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      class="btn small ghost"
+      title="Mettre à jour le jeu (vide le cache)"
+      aria-label="Mettre à jour le jeu"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        hardRefresh();
+      }}
+    >
+      {busy ? '…' : '🔄'}
+    </button>
+  );
+}
