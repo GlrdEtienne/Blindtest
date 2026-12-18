@@ -472,3 +472,9 @@ label.btn.file input {
 label.inline select {
   max-width: 62%;
 }
+
+.home-refresh {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -40px;
+}

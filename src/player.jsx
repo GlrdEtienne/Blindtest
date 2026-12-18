@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { joinRoom } from './net.js';
-import { AnswerForm, BuzzAttempts, Countdown, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
+import { APP_VERSION } from './config.js';
+import { AnswerForm, BuzzAttempts, Countdown, RefreshButton, hardRefresh, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
 import { computePoints } from './scoring.js';
 
 export function playerId() {
@@ -19,6 +20,7 @@ export function Player({ code, name, onExit }) {
   const [status, setStatus] = useState('Connexion…');
   const [endsAt, setEndsAt] = useState(0);
   const [buzzEndsAt, setBuzzEndsAt] = useState(0);
+  const [versionMismatch, setVersionMismatch] = useState(false);
   const netRef = useRef(null);
   const searches = useRef(new Map());
   const pid = playerId();
@@ -26,10 +28,20 @@ export function Player({ code, name, onExit }) {
   useWakeLock(true);
 
   useEffect(() => {
-    const net = joinRoom(code, () => ({ pid, name }), {
+    const net = joinRoom(code, () => ({ pid, name, version: APP_VERSION }), {
       onStatus: setStatus,
       onMessage: (msg) => {
         if (msg.type === 'state') {
+          // Version différente de l'hôte : on recharge une fois pour se mettre à jour
+          // (on revient automatiquement dans la salle).
+          if (msg.version && APP_VERSION !== 'dev' && msg.version !== APP_VERSION) {
+            if (sessionStorage.getItem('bt.reloadedFor') !== msg.version) {
+              sessionStorage.setItem('bt.reloadedFor', msg.version);
+              hardRefresh();
+              return;
+            }
+            setVersionMismatch(true);
+          }
           setState(msg);
           if (msg.remainingMs != null) setEndsAt(Date.now() + msg.remainingMs);
           if (msg.buzzRemainingMs != null) setBuzzEndsAt(Date.now() + msg.buzzRemainingMs);
@@ -76,14 +88,19 @@ export function Player({ code, name, onExit }) {
             </span>
           )}
         </div>
-        <button
-          class="btn small ghost"
-          onClick={() => confirm('Quitter la partie ?') && onExit()}
-        >
-          Quitter
-        </button>
+        <div class="row-buttons">
+          <RefreshButton />
+          <button class="btn small ghost" onClick={() => confirm('Quitter la partie ?') && onExit()}>
+            Quitter
+          </button>
+        </div>
       </header>
       {status && <p class="status">{status}</p>}
+      {versionMismatch && (
+        <p class="status">
+          Ton jeu n'est pas à la même version que celui de l'hôte. Ferme et rouvre l'appli, ou demande à l'hôte de recharger la sienne.
+        </p>
+      )}
 
       {!s && !status && <div class="card center">Chargement…</div>}
 
