@@ -33,7 +33,7 @@ export function newGame(code, hostName) {
   const g = {
     code,
     phase: 'lobby', // lobby, ready, turn, review, roundEnd, end
-    settings: { words: 40, mime: true, custom: 'first', themes: Object.keys(THEMES) },
+    settings: { duel: false, words: 40, mime: true, custom: 'first', themes: Object.keys(THEMES) },
     players: {},
     teams: [{ members: [], next: 0 }, { members: [], next: 0 }],
   };
@@ -49,19 +49,37 @@ export function addPlayer(g, pid, name, local = false) {
     return;
   }
   g.players[pid] = { pid, name: clean, local };
-  const smallest = g.teams.reduce((a, b) => (b.members.length < a.members.length ? b : a));
-  smallest.members.push(pid);
+  // 1v1 déjà lancé : un nouveau venu regarde, il jouera à la partie suivante.
+  if (g.settings.duel && g.phase !== 'lobby') return;
+  joinSmallestTeam(g, pid);
   if (g.stats) g.stats[pid] = { found: 0, turns: 0, best: 0 };
+}
+
+function joinSmallestTeam(g, pid) {
+  g.teams.reduce((a, b) => (b.members.length < a.members.length ? b : a)).members.push(pid);
+}
+
+export function backToLobby(g) {
+  g.phase = 'lobby';
+  const placed = new Set(g.teams.flatMap((t) => t.members));
+  for (const pid of Object.keys(g.players)) if (!placed.has(pid)) joinSmallestTeam(g, pid);
+}
+
+// 1v1 : deux « équipes » d'un seul joueur, chacun fait deviner l'autre à son tour.
+export function setDuel(g, duel) {
+  g.settings.duel = duel;
+  dealTeams(g, 2);
 }
 
 export function removePlayer(g, pid) {
   if (g.phase !== 'lobby' || pid === HOST_PID) return;
   delete g.players[pid];
   for (const t of g.teams) t.members = t.members.filter((p) => p !== pid);
+  if (g.settings.duel) dealTeams(g, 2);
 }
 
 export function movePlayer(g, pid, teamIdx) {
-  if (g.phase !== 'lobby' || !g.players[pid] || !g.teams[teamIdx]) return;
+  if (g.phase !== 'lobby' || g.settings.duel || !g.players[pid] || !g.teams[teamIdx]) return;
   for (const t of g.teams) t.members = t.members.filter((p) => p !== pid);
   g.teams[teamIdx].members.push(pid);
 }
@@ -102,8 +120,19 @@ export const currentPid = (g) => {
   return t ? t.members[t.next % t.members.length] : null;
 };
 
+// Ceux qui devinent : les coéquipiers, ou l'adversaire en 1v1.
+export function guessers(g) {
+  const cur = currentPid(g);
+  const from = g.settings.duel ? g.teams.flatMap((t) => t.members) : g.teams[g.turnTeam].members;
+  return from.filter((pid) => pid !== cur);
+}
+
 export function startProblem(g, available) {
-  if (g.teams.some((t) => t.members.length < 2)) return 'Il faut au moins 2 joueurs dans chaque équipe.';
+  if (g.settings.duel) {
+    if (Object.keys(g.players).length !== 2) return 'Le 1v1 se joue à 2 joueurs exactement.';
+  } else if (g.teams.some((t) => t.members.length < 2)) {
+    return 'Il faut au moins 2 joueurs dans chaque équipe. À deux, choisis le mode 1v1.';
+  }
   if (available < g.settings.words) return `Il n'y a que ${available} cartes avec ces réglages : baisse le nombre de mots ou ajoute des cartes.`;
   return null;
 }
@@ -243,6 +272,7 @@ export function viewFor(g, pid, connected = new Set(), now = Date.now()) {
     left: playing ? g.pile.length : 0,
     currentPid: cur,
     currentTeam: cur ? g.turnTeam : null,
+    guessers: cur ? guessers(g) : [],
     controls: mine,
     card: mine && g.phase === 'turn' ? { id: g.pile[0], text: g.cards[g.pile[0]] } : null,
     canPass: playing && canPass(g),

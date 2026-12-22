@@ -64,6 +64,11 @@ dans un fichier et les restaurer, et fusionner deux profils d'une même personne
 Code : règles dans `engine.js`, fusion des cartes et stats dans `library.js`,
 écrans dans `host.jsx`, `player.jsx` et `view.jsx`.
 
+### Mode 1v1
+
+À 2 joueurs exactement, mêmes manches et mêmes cartes : chacun son tour fait deviner l'autre,
+et chaque carte trouvée rapporte 1 point à celui qui fait deviner.
+
 ## Installer sur le téléphone
 
 - **iPhone** : ouvrir le lien dans Safari → Partager → « Sur l'écran d'accueil ».

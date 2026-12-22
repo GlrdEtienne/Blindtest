@@ -201,7 +201,7 @@ export function TimesUpHost({ resume, hostName, onExit }) {
         endsAt={g.turn?.endsAt || 0}
         act={(msg) => onMessage(HOST_PID, msg)}
         lobbyExtra={
-          <Lobby g={g} s={s} commit={commit} error={error} onStart={startGame} available={e.availableCards(poolOptions()).length}>
+          <Lobby g={g} s={s} commit={commit} error={error} clearError={() => setError(null)} onStart={startGame} available={e.availableCards(poolOptions()).length}>
             <CustomCards
               me={g.players[HOST_PID].name}
               onChange={(cards) => {
@@ -218,9 +218,11 @@ export function TimesUpHost({ resume, hostName, onExit }) {
                 Jouer sur mon téléphone
               </button>
             )}
-            <button class="btn small ghost" onClick={does(() => e.skipPlayer(g))}>
-              Passer au joueur suivant
-            </button>
+            {!g.settings.duel && (
+              <button class="btn small ghost" onClick={does(() => e.skipPlayer(g))}>
+                Passer au joueur suivant
+              </button>
+            )}
           </div>
         }
         reviewControls={
@@ -236,7 +238,7 @@ export function TimesUpHost({ resume, hostName, onExit }) {
       />
 
       {g.phase === 'end' && (
-        <button class="btn primary big" onClick={does(() => (g.phase = 'lobby'))}>
+        <button class="btn primary big" onClick={does(() => e.backToLobby(g))}>
           Rejouer
         </button>
       )}
@@ -251,7 +253,7 @@ const CUSTOM_MODES = [
   ['none', 'Sans'],
 ];
 
-function Lobby({ g, s, commit, error, onStart, available, children }) {
+function Lobby({ g, s, commit, error, clearError, onStart, available, children }) {
   const [qr, setQr] = useState(null);
   const [guest, setGuest] = useState('');
   const joinUrl = `${location.origin}${import.meta.env.BASE_URL}?jeu=timesup&salle=${g.code}`;
@@ -263,7 +265,7 @@ function Lobby({ g, s, commit, error, onStart, available, children }) {
     commit();
   };
   const setWords = (n) => set({ words: Math.min(e.MAX_WORDS, Math.max(e.MIN_WORDS, Math.round(n) || e.MIN_WORDS)) });
-  const { words, themes, custom, mime } = g.settings;
+  const { words, themes, custom, mime, duel } = g.settings;
 
   return (
     <>
@@ -274,21 +276,47 @@ function Lobby({ g, s, commit, error, onStart, available, children }) {
       </div>
 
       <div class="card">
-        <h3>Équipes</h3>
-        <p class="muted small">Touche ⇄ pour changer un joueur d'équipe.</p>
+        <h3>Joueurs</h3>
+        <div class="chips">
+          {[
+            [false, '👥 Équipes'],
+            [true, '⚔️ 1v1'],
+          ].map(([value, label]) => (
+            <button
+              class={`chip ${!!duel === value ? 'on' : ''}`}
+              key={label}
+              aria-pressed={!!duel === value}
+              onClick={() => {
+                if (!!duel === value) return;
+                e.setDuel(g, value);
+                clearError();
+                commit();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p class="muted small">
+          {duel
+            ? "À 2 joueurs : chacun son tour fait deviner l'autre. Chaque carte trouvée rapporte 1 point à celui qui fait deviner."
+            : "Touche ⇄ pour changer un joueur d'équipe."}
+        </p>
         <Teams s={s}>
           {(pid, team) => (
             <span class="member-buttons">
-              <button
-                class="btn small ghost"
-                aria-label={`Changer ${g.players[pid].name} d'équipe`}
-                onClick={() => {
-                  e.movePlayer(g, pid, (team + 1) % g.teams.length);
-                  commit();
-                }}
-              >
-                ⇄
-              </button>
+              {!duel && (
+                <button
+                  class="btn small ghost"
+                  aria-label={`Changer ${g.players[pid].name} d'équipe`}
+                  onClick={() => {
+                    e.movePlayer(g, pid, (team + 1) % g.teams.length);
+                    commit();
+                  }}
+                >
+                  ⇄
+                </button>
+              )}
               {pid !== HOST_PID && (
                 <button
                   class="btn small ghost"
@@ -304,29 +332,33 @@ function Lobby({ g, s, commit, error, onStart, available, children }) {
             </span>
           )}
         </Teams>
-        <label class="inline">
-          Nombre d'équipes
-          <select
-            value={g.teams.length}
-            onChange={(ev) => {
-              e.dealTeams(g, +ev.currentTarget.value);
-              commit();
-            }}
-          >
-            {[2, 3, 4].map((n) => (
-              <option value={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <button
-          class="btn"
-          onClick={() => {
-            e.dealTeams(g, g.teams.length, e.shuffle(Object.keys(g.players)));
-            commit();
-          }}
-        >
-          🎲 Mélanger les équipes
-        </button>
+        {!duel && (
+          <>
+            <label class="inline">
+              Nombre d'équipes
+              <select
+                value={g.teams.length}
+                onChange={(ev) => {
+                  e.dealTeams(g, +ev.currentTarget.value);
+                  commit();
+                }}
+              >
+                {[2, 3, 4].map((n) => (
+                  <option value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              class="btn"
+              onClick={() => {
+                e.dealTeams(g, g.teams.length, e.shuffle(Object.keys(g.players)));
+                commit();
+              }}
+            >
+              🎲 Mélanger les équipes
+            </button>
+          </>
+        )}
         <form
           class="search"
           onSubmit={(ev) => {
