@@ -11,6 +11,10 @@ C'est une appli web installable (PWA) : https://glrdetienne.github.io/Blindtest/
 - **Les joueurs** scannent le QR code ou tapent le code à 4 lettres. Pas besoin de compte.
 - Les téléphones communiquent directement entre eux (WebRTC via PeerJS) :
   le téléphone de l'hôte garde l'état de la partie. Aucun serveur à héberger.
+- Si le lien direct ne passe pas (fréquent en 4G/5G), le jeu bascule au bout de quelques
+  secondes sur un relais : un serveur MQTT public et gratuit (EMQX, puis HiveMQ), sans compte
+  ni garantie de service. Les messages y sont chiffrés avec une clé tirée du code de la salle.
+  Vaut pour tous les jeux (`src/relay.js`).
 
 ### Modes
 
