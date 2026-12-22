@@ -5,6 +5,7 @@ import { joinRoom } from './net.js';
 import { APP_VERSION } from './config.js';
 import { AnswerForm, BuzzAttempts, Countdown, RefreshButton, hardRefresh, Leaderboard, ProfileCard, RoundResults, Scoreboard, SearchPicker, TrackCard, useOnWake, useWakeLock } from './ui.jsx';
 import { computePoints } from './scoring.js';
+import { rememberProfile } from './people.js';
 
 export function playerId() {
   let id = localStorage.getItem('bt.pid');
@@ -43,6 +44,7 @@ export function Player({ code, name, onExit }) {
             setVersionMismatch(true);
           }
           setState(msg);
+          if (msg.profile) rememberProfile(msg.profile);
           if (msg.remainingMs != null) setEndsAt(Date.now() + msg.remainingMs);
           if (msg.buzzRemainingMs != null) setBuzzEndsAt(Date.now() + msg.buzzRemainingMs);
         } else if (msg.type === 'searchResults') {

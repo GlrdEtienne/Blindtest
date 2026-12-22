@@ -1,9 +1,10 @@
-# Blindtest
+# Soirée jeux
 
-Blindtest entre amis, à jouer en soirée sur vos téléphones (iPhone et Android).
-Le jeu est une appli web installable (PWA) : https://glrdetienne.github.io/Blindtest/
+Des jeux entre amis, à jouer en soirée sur vos téléphones (iPhone et Android) :
+**Blindtest** et **Time's Up**. À l'accueil, on choisit son profil puis un jeu.
+C'est une appli web installable (PWA) : https://glrdetienne.github.io/Blindtest/
 
-## Comment ça marche
+## Blindtest
 
 - **L'hôte** (compte Spotify Premium) se connecte à Spotify et crée une salle.
   La musique sort de son appli Spotify (ou d'une enceinte Spotify Connect).
@@ -45,6 +46,24 @@ moyenne, record, titres trouvés) tant qu'il rejoint avec le même prénom.
 Les profils sont enregistrés sur le téléphone de l'hôte : on peut les sauvegarder
 dans un fichier et les restaurer, et fusionner deux profils d'une même personne.
 
+## Time's Up
+
+- L'hôte crée une salle (sans Spotify), les autres scannent le QR code. Un joueur sans
+  téléphone peut être ajouté : son tour se joue sur le téléphone de l'hôte.
+- 2 à 4 équipes d'au moins 2 joueurs, et de 5 à 200 mots par partie, au choix.
+- Les mêmes cartes servent à toutes les manches. Chaque tour dure 45 secondes :
+  1. autant de mots qu'on veut, interdit de passer ;
+  2. un seul mot, on peut passer ;
+  3. mime (optionnel), on peut passer.
+- Celui qui fait deviner voit la carte et valide sur son écran. À la fin du temps,
+  il vérifie la liste avant de compter les points.
+- Paquet de base dans `src/timesup/words.js`, écrit pour ce jeu (pas la liste officielle).
+- **Cartes perso et stats** : chaque téléphone en garde une copie. Les copies sont fusionnées
+  à chaque fois qu'on se retrouve dans une salle, sans serveur.
+
+Code : règles dans `engine.js`, fusion des cartes et stats dans `library.js`,
+écrans dans `host.jsx`, `player.jsx` et `view.jsx`.
+
 ## Installer sur le téléphone
 
 - **iPhone** : ouvrir le lien dans Safari → Partager → « Sur l'écran d'accueil ».
@@ -66,7 +85,7 @@ Seules les playlists de l'hôte sont lisibles.
 
 ```bash
 npm install
-npm test        # tests du barème
+npm test        # tests des règles et du barème
 npm run dev     # http://127.0.0.1:5173/Blindtest/
 ```
 

@@ -1,6 +1,6 @@
 {
-  "name": "Blindtest entre amis",
-  "short_name": "Blindtest",
+  "name": "Soirée jeux entre amis",
+  "short_name": "Soirée jeux",
   "start_url": "/Blindtest/",
   "scope": "/Blindtest/",
   "display": "standalone",
