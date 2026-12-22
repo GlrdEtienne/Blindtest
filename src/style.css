@@ -478,3 +478,204 @@ label.inline select {
   justify-content: flex-end;
   margin-bottom: -40px;
 }
+
+/* ---------- accueil ---------- */
+.home-refresh {
+  justify-content: space-between;
+}
+
+.logo {
+  margin-top: 44px;
+}
+
+.avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-head .big {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 8px;
+}
+
+.person {
+  font: inherit;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #15122a;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.game-button {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 18px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--accent);
+  background: #2a2150;
+  color: var(--text);
+}
+
+.game-button:disabled {
+  opacity: 0.45;
+}
+
+.game-button b {
+  display: block;
+  font-size: 1.25rem;
+}
+
+.game-icon {
+  font-size: 2.2rem;
+}
+
+/* ---------- Time's Up ---------- */
+.teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.team {
+  padding: 10px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.member.me {
+  font-weight: 700;
+}
+
+.member-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper span {
+  flex: 1;
+}
+
+.stepper input {
+  width: 72px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.stepper .btn {
+  min-width: 46px;
+}
+
+.rounds {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 0.9rem;
+}
+
+.rounds .off {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.round-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.tu-timer {
+  height: 54px;
+  font-size: 1.6rem;
+}
+
+.tu-timer.urgent .countdown-bar {
+  background: var(--danger);
+}
+
+.word-card {
+  background: #fff8e7;
+  color: #1a1530;
+  border-radius: 20px;
+  min-height: 34vh;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 2.1rem;
+  line-height: 1.2;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  animation: deal 0.18s ease-out;
+}
+
+@keyframes deal {
+  from {
+    transform: translateY(14px) scale(0.97);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-card {
+    animation: none;
+  }
+}
+
+.btn.found {
+  background: #17984a;
+  border-color: #17984a;
+  color: #fff;
+  font-size: 1.5rem;
+  padding: 24px;
+  touch-action: manipulation;
+}
+
+.result.review.ok {
+  border-color: var(--accent2);
+}

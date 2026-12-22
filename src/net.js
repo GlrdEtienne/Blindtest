@@ -29,13 +29,13 @@ export function randomCode() {
 
 // Côté hôte.
 // onMessage(pid, msg, conn), onPlayerLeft(pid), onStatus(text|null)
-export function createHost(code, { onMessage, onPlayerLeft, onStatus, onReady, onIdTaken }) {
+export function createHost(code, { onMessage, onPlayerLeft, onStatus, onReady, onIdTaken, prefix = PEER_PREFIX }) {
   let peer;
   let destroyed = false;
   const conns = new Map(); // pid -> conn
 
   function start(attempt = 0) {
-    peer = new Peer(PEER_PREFIX + code, PEER_OPTIONS);
+    peer = new Peer(prefix + code, PEER_OPTIONS);
     const thisPeer = peer;
     peer.on('open', () => {
       onStatus?.(null);
@@ -113,7 +113,7 @@ export function createHost(code, { onMessage, onPlayerLeft, onStatus, onReady, o
 }
 
 // Côté joueur : se connecte à la salle et se reconnecte tout seul.
-export function joinRoom(code, hello, { onMessage, onStatus }) {
+export function joinRoom(code, hello, { onMessage, onStatus, prefix = PEER_PREFIX }) {
   let peer;
   let conn;
   let destroyed = false;
@@ -143,7 +143,7 @@ export function joinRoom(code, hello, { onMessage, onStatus }) {
     }
     if (!peer.open) return;
     conn?.close();
-    const c = peer.connect(PEER_PREFIX + code, { reliable: true });
+    const c = peer.connect(prefix + code, { reliable: true });
     conn = c;
     const timeout = setTimeout(() => {
       if (!c.open) {

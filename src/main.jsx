@@ -4,6 +4,10 @@ import * as sp from './spotify.js';
 import { Host, loadSavedGame, clearSavedGame } from './host.jsx';
 import { Player } from './player.jsx';
 import { RefreshButton } from './ui.jsx';
+import { Hub } from './hub.jsx';
+import { TimesUpHome } from './timesup/home.jsx';
+import { TimesUpHost, clearSavedTimesUp } from './timesup/host.jsx';
+import { TimesUpPlayer } from './timesup/player.jsx';
 import './style.css';
 
 const params = new URLSearchParams(location.search);
@@ -14,7 +18,9 @@ if (params.has('v')) {
   history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
 }
 
-function Home({ onHost, onJoin, loggedIn, error }) {
+const LINK_GAME = params.get('jeu') === 'timesup' ? 'timesup' : 'blindtest';
+
+function BlindtestHome({ onHost, onJoin, onBack, loggedIn, error }) {
   const [code, setCode] = useState((params.get('salle') || localStorage.getItem('bt.lastCode') || '').toUpperCase());
   const [name, setName] = useState(localStorage.getItem('bt.name') || '');
   const [showHost, setShowHost] = useState(!params.get('salle'));
@@ -34,6 +40,9 @@ function Home({ onHost, onJoin, loggedIn, error }) {
   return (
     <div class="screen">
       <div class="home-refresh">
+        <button class="btn small ghost" onClick={onBack}>
+          ‹ Accueil
+        </button>
         <RefreshButton />
       </div>
       <h1 class="logo">🎵 Blindtest</h1>
@@ -136,17 +145,24 @@ function Home({ onHost, onJoin, loggedIn, error }) {
   );
 }
 
+// Vue de départ : salle en cours, lien d'invitation, retour de Spotify, ou accueil.
+function firstView() {
+  if (params.get('code') || params.get('error')) return { name: 'blindtest' };
+  try {
+    // Un joueur dont la page s'est rechargée revient directement dans sa salle.
+    const a = JSON.parse(sessionStorage.getItem('bt.active'));
+    if (a?.code && a?.playerName) return { name: a.game === 'timesup' ? 'timesup-player' : 'player', ...a };
+  } catch {
+    // ignore
+  }
+  if (params.get('salle')) return { name: LINK_GAME };
+  // Après une mise à jour, on revient sur l'écran du jeu (pour « Reprendre la partie »).
+  const last = sessionStorage.getItem('bt.screen');
+  return { name: last === 'blindtest' || last === 'timesup' ? last : 'hub' };
+}
+
 function App() {
-  // Un joueur dont la page s'est rechargée revient directement dans sa salle.
-  const [view, setView] = useState(() => {
-    try {
-      const a = JSON.parse(sessionStorage.getItem('bt.active'));
-      if (a?.code && a?.playerName && !params.get('code')) return { name: 'player', ...a };
-    } catch {
-      // ignore
-    }
-    return { name: 'home' };
-  });
+  const [view, setView] = useState(firstView);
   const [loggedIn, setLoggedIn] = useState(sp.isLoggedIn());
   const [error, setError] = useState(null);
   const [ready, setReady] = useState(false);
@@ -160,25 +176,55 @@ function App() {
 
   if (!ready) return <div class="screen center">Chargement…</div>;
 
-  const home = () => {
+  // name : 'hub', 'blindtest' ou 'timesup'.
+  const go = (name) => {
     history.replaceState(null, '', import.meta.env.BASE_URL);
+    params.delete('salle');
     sessionStorage.removeItem('bt.active');
-    setView({ name: 'home' });
+    sessionStorage.setItem('bt.screen', name);
+    setView({ name });
+    window.scrollTo(0, 0);
+  };
+  const join = (game, code, playerName) => {
+    sessionStorage.setItem('bt.active', JSON.stringify({ game, code, playerName }));
+    sessionStorage.setItem('bt.screen', game);
+    setView({ name: game === 'timesup' ? 'timesup-player' : 'player', code, playerName });
   };
 
-  if (view.name === 'host') return <Host resume={view.resume} hostName={view.hostName} onExit={home} />;
-  if (view.name === 'player') return <Player code={view.code} name={view.playerName} onExit={home} />;
-  return (
-    <Home
-      loggedIn={loggedIn}
-      error={error}
-      onHost={(resume, hostName) => setView({ name: 'host', resume, hostName })}
-      onJoin={(code, playerName) => {
-        sessionStorage.setItem('bt.active', JSON.stringify({ code, playerName }));
-        setView({ name: 'player', code, playerName });
-      }}
-    />
-  );
+  switch (view.name) {
+    case 'host':
+      return <Host resume={view.resume} hostName={view.hostName} onExit={() => go('blindtest')} />;
+    case 'player':
+      return <Player code={view.code} name={view.playerName} onExit={() => go('blindtest')} />;
+    case 'timesup-host':
+      return <TimesUpHost resume={view.resume} hostName={view.hostName} onExit={() => go('timesup')} />;
+    case 'timesup-player':
+      return <TimesUpPlayer code={view.code} name={view.playerName} onExit={() => go('timesup')} />;
+    case 'timesup':
+      return (
+        <TimesUpHome
+          linkCode={params.get('salle')}
+          onBack={() => go('hub')}
+          onJoin={(code, name) => join('timesup', code, name)}
+          onHost={(resume, hostName) => {
+            if (!resume) clearSavedTimesUp();
+            setView({ name: 'timesup-host', resume, hostName });
+          }}
+        />
+      );
+    case 'blindtest':
+      return (
+        <BlindtestHome
+          loggedIn={loggedIn}
+          error={error}
+          onBack={() => go('hub')}
+          onHost={(resume, hostName) => setView({ name: 'host', resume, hostName })}
+          onJoin={(code, name) => join('blindtest', code, name)}
+        />
+      );
+    default:
+      return <Hub onPlay={go} />;
+  }
 }
 
 render(<App />, document.getElementById('app'));
