@@ -173,3 +173,33 @@ test('stats : une partie reçue deux fois ne compte qu’une fois', () => {
   assert.equal(Object.values(stats).reduce((n, s) => n + s.found, 0), 8);
   assert.ok(Object.values(stats).some((s) => s.wins === 1 && s.best === 4));
 });
+
+test('1v1 : exactement 2 joueurs, chacun fait deviner l’autre et marque ses points', () => {
+  const g = game(3);
+  g.settings.words = 4;
+  e.setDuel(g, true);
+  assert.match(e.startProblem(g, 100), /2 joueurs exactement/);
+  e.removePlayer(g, 'p1');
+  assert.deepEqual(g.teams.map((t) => t.members), [['host'], ['p2']]);
+  assert.equal(e.startProblem(g, 100), null);
+  e.startGame(g, CARDS, { id: 'x', rng: () => 0 });
+  assert.deepEqual([e.currentPid(g), e.guessers(g)], ['host', ['p2']]);
+  e.startTurn(g, 0);
+  e.markFound(g, g.pile[0]);
+  e.endTurn(g);
+  e.validateTurn(g);
+  assert.deepEqual([e.currentPid(g), e.guessers(g)], ['p2', ['host']]);
+  assert.deepEqual(g.teams.map(e.total), [1, 0]);
+});
+
+test('1v1 : un nouveau venu regarde, puis rejoint à la partie suivante', () => {
+  const g = game(2);
+  e.setDuel(g, true);
+  e.startGame(g, CARDS, { id: 'x' });
+  e.addPlayer(g, 'p9', 'Zoé');
+  assert.ok(g.teams.every((t) => t.members.length === 1));
+  assert.equal(e.viewFor(g, 'p9').card, null);
+  assert.equal(e.gameRecord(g).players.length, 2);
+  e.backToLobby(g);
+  assert.equal(g.teams.flatMap((t) => t.members).length, 3);
+});

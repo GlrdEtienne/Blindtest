@@ -48,8 +48,11 @@ function Timer({ endsAt }) {
   );
 }
 
-export function TeamName({ i }) {
-  return <b style={{ color: TEAMS[i].color }}>{TEAMS[i].name}</b>;
+// En 1v1, une équipe porte le nom de son seul joueur.
+export function TeamName({ s, i }) {
+  const player = s.settings.duel && s.phase !== 'lobby' ? s.players[s.teams[i].members[0]] : null;
+  const name = player?.name || (s.settings.duel ? `Joueur ${i + 1}` : TEAMS[i].name);
+  return <b style={{ color: TEAMS[i].color }}>{name}</b>;
 }
 
 export function Teams({ s, onJoin, children }) {
@@ -57,7 +60,7 @@ export function Teams({ s, onJoin, children }) {
     <div class="teams">
       {s.teams.map((t, i) => (
         <div class="card team" key={i} style={{ borderColor: TEAMS[i].color }}>
-          <TeamName i={i} />
+          <TeamName s={s} i={i} />
           {t.members.map((pid) => (
             <div class={`member ${pid === s.you ? 'me' : ''}`} key={pid}>
               <span>
@@ -78,6 +81,15 @@ export function Teams({ s, onJoin, children }) {
   );
 }
 
+function Guessers({ s }) {
+  if (s.settings.duel) return <TeamName s={s} i={1 - s.currentTeam} />;
+  return (
+    <>
+      les <TeamName s={s} i={s.currentTeam} />
+    </>
+  );
+}
+
 function Scores({ s }) {
   const order = s.teams.map((_, i) => i).sort((a, b) => s.teams[b].total - s.teams[a].total);
   const rounds = Array.from({ length: s.rounds }, (_, i) => i);
@@ -87,7 +99,7 @@ function Scores({ s }) {
       <table class="lb">
         <thead>
           <tr>
-            <th>Équipe</th>
+            <th>{s.settings.duel ? 'Joueur' : 'Équipe'}</th>
             {rounds.map((r) => (
               <th key={r}>M{r + 1}</th>
             ))}
@@ -98,8 +110,8 @@ function Scores({ s }) {
           {order.map((i) => (
             <tr key={i}>
               <td>
-                <TeamName i={i} />
-                <div class="muted small">{s.teams[i].members.map((p) => s.players[p].name).join(', ')}</div>
+                <TeamName s={s} i={i} />
+                {!s.settings.duel && <div class="muted small">{s.teams[i].members.map((p) => s.players[p].name).join(', ')}</div>}
               </td>
               {rounds.map((r) => (
                 <td key={r}>{r < s.round ? s.teams[i].scores[r] : '–'}</td>
@@ -131,7 +143,7 @@ function RoundHead({ s }) {
 
 function Ready({ s, act, hostControls }) {
   const name = s.players[s.currentPid].name;
-  const mates = s.teams[s.currentTeam].members.filter((p) => p !== s.currentPid).map((p) => s.players[p].name);
+  const mates = s.guessers.map((p) => s.players[p].name);
   const itsMe = s.currentPid === s.you;
   return (
     <>
@@ -150,9 +162,9 @@ function Ready({ s, act, hostControls }) {
           <>
             <p class="buzzed-name">{name}</p>
             <p>
-              se prépare à faire deviner les <TeamName i={s.currentTeam} />.
+              se prépare à faire deviner <Guessers s={s} />.
             </p>
-            {s.teams[s.currentTeam].members.includes(s.you) && <p class="big">Prépare-toi à deviner 👂</p>}
+            {s.guessers.includes(s.you) && <p class="big">Prépare-toi à deviner 👂</p>}
             <p class="muted small">{ROUNDS[s.round - 1].rule}</p>
           </>
         )}
@@ -161,7 +173,13 @@ function Ready({ s, act, hostControls }) {
       {s.lastTurn && (
         <div class="card">
           <h3>
-            Tour de {s.lastTurn.name} : +{s.lastTurn.words.length} pour les <TeamName i={s.lastTurn.team} />
+            Tour de {s.lastTurn.name} : +{s.lastTurn.words.length}
+            {!s.settings.duel && (
+              <>
+                {' '}
+                pour les <TeamName s={s} i={s.lastTurn.team} />
+              </>
+            )}
           </h3>
           <p class="muted small">{s.lastTurn.words.join(' · ') || 'Aucune carte trouvée.'}</p>
         </div>
@@ -194,14 +212,14 @@ function Turn({ s, act, endsAt }) {
       </>
     );
   }
-  const mine = s.teams[s.currentTeam].members.includes(s.you);
+  const mine = s.guessers.includes(s.you);
   return (
     <>
       <Timer endsAt={endsAt} />
       <div class="card center">
         <p class="buzzed-name">{mine ? 'Devine !' : 'Chut 🤫'}</p>
         <p>
-          {s.players[s.currentPid].name} fait deviner les <TeamName i={s.currentTeam} />.
+          {s.players[s.currentPid].name} fait deviner <Guessers s={s} />.
         </p>
         <p class="big">{count}</p>
       </div>
@@ -242,7 +260,7 @@ function Review({ s, act, hostControls }) {
 
 function End({ s }) {
   const best = Object.entries(s.stats)
-    .filter(([pid]) => s.players[pid])
+    .filter(([pid]) => s.teams.some((t) => t.members.includes(pid)))
     .sort(([, a], [, b]) => b.found - a.found);
   return (
     <>
@@ -252,7 +270,7 @@ function End({ s }) {
           {s.winners.map((i, k) => (
             <span key={i}>
               {k > 0 && ' et '}
-              <TeamName i={i} />
+              <TeamName s={s} i={i} />
             </span>
           ))}
         </p>
@@ -297,10 +315,11 @@ export function GameView({ s, endsAt, act, lobbyExtra, readyControls, reviewCont
           <div class="card center">
             <p class="big">⏳ Tu es dans la salle !</p>
             <p class="muted">
-              {s.settings.words} mots, {s.rounds} manches. Choisis ton équipe, l'hôte lance la partie.
+              {s.settings.duel ? 'Mode 1v1, ' : ''}
+              {s.settings.words} mots, {s.rounds} manches. {s.settings.duel ? '' : 'Choisis ton équipe, '}l'hôte lance la partie.
             </p>
           </div>
-          <Teams s={s} onJoin={(team) => act({ type: 'team', team })} />
+          <Teams s={s} onJoin={s.settings.duel ? null : (team) => act({ type: 'team', team })} />
         </>
       )}
       {s.phase === 'lobby' && lobbyExtra}
