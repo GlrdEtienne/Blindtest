@@ -244,6 +244,11 @@ export async function play(uri, deviceId, positionMs = 0) {
   });
 }
 
+// Déplace la lecture en cours vers un autre appareil.
+export async function transfer(deviceId, playing) {
+  await api('/me/player', { method: 'PUT', body: { device_ids: [deviceId], play: playing } });
+}
+
 export async function pause(deviceId) {
   try {
     await api('/me/player/pause', { method: 'PUT', query: { device_id: deviceId } });

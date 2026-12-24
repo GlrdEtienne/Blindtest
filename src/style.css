@@ -360,11 +360,45 @@ input:focus {
   justify-content: space-between;
 }
 
-.device {
+.devices {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
+  gap: 8px;
+}
+
+.device-bar {
+  padding: 6px 14px;
+}
+
+.device-icon {
+  font-size: 1.5rem;
+}
+
+.device-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.device-on {
+  color: var(--accent2);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.result.on {
+  background: #1f3d2c;
+  border-color: var(--accent2);
+}
+
+.result:disabled {
+  opacity: 0.6;
+}
+
+a.btn {
+  text-decoration: none;
 }
 
 details summary {
