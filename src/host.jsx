@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import * as sp from './spotify.js';
 import { createHost, randomCode } from './net.js';
 import { APP_VERSION } from './config.js';
+import { defaultDevice, deviceKind, findDevice, isUsable } from './devices.js';
 import { autoGrade, computePoints, normalize } from './scoring.js';
 import {
   applyGame,
@@ -65,6 +66,7 @@ function newGame(hostName) {
     round: null,
     deviceId: null,
     deviceName: null,
+    deviceType: null,
   };
 }
 
@@ -282,12 +284,20 @@ export function Host({ resume, hostName, onExit }) {
 
   const ensureDevice = async () => {
     if (g.deviceId) return g.deviceId;
-    const list = await sp.devices();
-    const d = list.find((x) => x.is_active) || list.find((x) => x.type === 'Smartphone') || list[0];
-    if (!d) throw new Error("Aucun appareil Spotify trouvé. Ouvre l'appli Spotify sur ton téléphone, lance n'importe quel morceau, puis reviens ici.");
-    g.deviceId = d.id;
-    g.deviceName = d.name;
+    const d = defaultDevice(await sp.devices());
+    if (!d) throw new Error('Choisis où sort le son avant de lancer (rubrique « Où sort le son ? »).');
+    setDevice(g, d);
     return d.id;
+  };
+
+  // Change d'appareil. Si un morceau est en cours, il continue sur le nouvel appareil.
+  const chooseDevice = async (d) => {
+    if (d.id !== g.deviceId && ['playing', 'buzzed', 'reveal'].includes(g.phase)) {
+      await sp.transfer(d.id, g.phase !== 'buzzed' && !g.round?.musicPaused);
+    }
+    setDevice(g, d);
+    setError(null);
+    commit();
   };
 
   const playTrack = async (track) => {
@@ -303,9 +313,12 @@ export function Host({ resume, hostName, onExit }) {
       await sp.play(track.uri, deviceId, position);
     } catch (e) {
       if (e.status === 404) {
-        // L'appareil s'est endormi : on en cherche un autre.
-        g.deviceId = null;
-        await sp.play(track.uri, await ensureDevice(), position);
+        // L'appareil s'est endormi : on le cherche à nouveau, sans jamais basculer sur un autre.
+        const again = findDevice(await sp.devices(), chosenDevice(g));
+        if (!again)
+          throw new Error(`« ${g.deviceName} » ne répond plus. Ouvre Spotify dessus et lance un morceau, ou choisis un autre appareil.`);
+        setDevice(g, again);
+        await sp.play(track.uri, again.id, position);
       } else throw e;
     }
     return durationMs;
@@ -565,7 +578,9 @@ export function Host({ resume, hostName, onExit }) {
       )}
       {error && <p class="error">{error}</p>}
 
-      {g.phase === 'lobby' && <Lobby g={g} players={players} joinUrl={joinUrl} commit={commit} onStart={startGame} setError={setError} />}
+      {g.phase === 'lobby' && <Lobby g={g} players={players} joinUrl={joinUrl} commit={commit} onStart={startGame} setError={setError} chooseDevice={chooseDevice} />}
+
+      {g.phase !== 'lobby' && g.phase !== 'end' && <DeviceBar g={g} chooseDevice={chooseDevice} />}
 
       {g.phase === 'loading' && <div class="card center">Lancement du morceau…</div>}
 
@@ -580,7 +595,6 @@ export function Host({ resume, hostName, onExit }) {
               Passer ce morceau
             </button>
           </div>
-          <DevicePicker g={g} commit={commit} setError={setError} />
         </div>
       )}
 
@@ -774,43 +788,111 @@ function GradeEditor({ g, commit, onValidate }) {
   );
 }
 
-function DevicePicker({ g, commit, setError }) {
+const chosenDevice = (g) => ({ id: g.deviceId, name: g.deviceName, type: g.deviceType });
+
+function setDevice(g, d) {
+  g.deviceId = d.id;
+  g.deviceName = d.name;
+  g.deviceType = d.type;
+}
+
+// Pendant la partie : une ligne qui dit où sort le son, et la liste pour changer.
+function DeviceBar({ g, chooseDevice }) {
+  const [open, setOpen] = useState(false);
+  const shown = open || g.phase === 'between';
+  return (
+    <div class="card device-bar">
+      <div class="row">
+        <span>
+          Son : {deviceKind(g.deviceType).icon} <b>{g.deviceName || 'pas choisi'}</b>
+        </span>
+        {g.phase !== 'between' && (
+          <button class="btn small ghost" onClick={() => setOpen(!open)}>
+            {open ? 'Fermer' : 'Changer'}
+          </button>
+        )}
+      </div>
+      {shown && <DevicePicker g={g} chooseDevice={chooseDevice} onChosen={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+function DevicePicker({ g, chooseDevice, onChosen }) {
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(false);
-  const refresh = async () => {
+  const [err, setErr] = useState(null);
+
+  const run = async (fn) => {
     setBusy(true);
+    setErr(null);
     try {
-      setList(await sp.devices());
+      await fn();
     } catch (e) {
-      setError(e.message);
+      setErr(e.message);
     }
     setBusy(false);
   };
+  const refresh = () =>
+    run(async () => {
+      const found = await sp.devices();
+      setList(found);
+      const auto = !g.deviceId && defaultDevice(found);
+      if (auto) await chooseDevice(auto);
+    });
+  const choose = (d) =>
+    run(async () => {
+      await chooseDevice(d);
+      onChosen?.();
+    });
+
+  // La liste se met à jour toute seule, aussi en revenant de l'appli Spotify.
+  useEffect(() => {
+    refresh();
+  }, []);
+  useOnWake(refresh);
+
+  const current = list && findDevice(list, chosenDevice(g));
+  const phoneMissing = list && !list.some((d) => deviceKind(d.type).label === 'Téléphone');
   return (
-    <div class="device">
-      <div class="small">
-        Son joué sur : <b>{g.deviceName || 'automatique (appareil Spotify actif)'}</b>{' '}
+    <div class="devices">
+      {!list && busy && <p class="muted small">Recherche des appareils…</p>}
+      {err && <p class="error">{err}</p>}
+      {list?.map((d) => {
+        const kind = deviceKind(d.type);
+        const on = d === current;
+        return (
+          <button key={d.id || d.name} class={`result ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy || !isUsable(d)} onClick={() => choose(d)}>
+            <span class="device-icon">{kind.icon}</span>
+            <span class="device-name">
+              <b>{d.name}</b>
+              <span class="muted small">{isUsable(d) ? kind.label : `${kind.label} · impossible à piloter depuis le jeu`}</span>
+            </span>
+            {on && <span class="device-on">✓ Le son sort ici</span>}
+          </button>
+        );
+      })}
+      {list && g.deviceId && !current && (
+        <p class="status">« {g.deviceName} » n'est plus visible. Ouvre Spotify dessus, ou choisis un autre appareil.</p>
+      )}
+      {list && !g.deviceId && list.length > 0 && <p class="status">Touche l'appareil qui doit jouer la musique.</p>}
+      {phoneMissing && (
+        <p class="muted small">
+          Ton téléphone n'est pas dans la liste ? Ouvre Spotify, lance un morceau sur le téléphone, puis reviens ici.
+        </p>
+      )}
+      <div class="row-buttons">
+        <a class="btn small" href="spotify:">
+          Ouvrir Spotify
+        </a>
         <button class="btn small ghost" onClick={refresh} disabled={busy}>
-          {busy ? '…' : 'Changer'}
+          {busy ? '…' : 'Actualiser la liste'}
         </button>
       </div>
-      {list && list.length === 0 && (
-        <p class="muted small">Aucun appareil. Ouvre l'appli Spotify (téléphone, enceinte, ordi), lance un morceau, puis réessaie.</p>
+      {deviceKind(g.deviceType).label === 'Téléphone' && (
+        <p class="muted small">
+          Le son sort quand même d'une enceinte ? Ton téléphone y est relié en Bluetooth ou AirPlay : coupe cette liaison dans les réglages du téléphone.
+        </p>
       )}
-      {list?.map((d) => (
-        <button
-          key={d.id}
-          class={`chip ${g.deviceId === d.id ? 'on' : ''}`}
-          onClick={() => {
-            g.deviceId = d.id;
-            g.deviceName = d.name;
-            setList(null);
-            commit();
-          }}
-        >
-          {d.name} ({d.type})
-        </button>
-      ))}
     </div>
   );
 }
@@ -903,7 +985,7 @@ function SourcePicker({ g, commit, setError }) {
   );
 }
 
-function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
+function Lobby({ g, players, joinUrl, commit, onStart, setError, chooseDevice }) {
   const [qr, setQr] = useState(null);
   const [starting, setStarting] = useState(false);
   useEffect(() => {
@@ -1037,18 +1119,15 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
       </div>
 
       <div class="card">
-        <h3>Son</h3>
-        <p class="muted small">
-          La musique sort de ton appli Spotify. Ouvre-la une fois et lance n'importe quel morceau pour qu'elle soit détectée. Tu peux aussi choisir une enceinte connectée.
-        </p>
-        <DevicePicker g={g} commit={commit} setError={setError} />
+        <h3>Où sort le son ?</h3>
+        <DevicePicker g={g} chooseDevice={chooseDevice} />
       </div>
 
       <ProfilesManager commit={commit} highlight={players.map((p) => profileKey(p.name))} />
 
       <button
         class="btn primary big"
-        disabled={starting}
+        disabled={starting || !g.deviceId}
         onClick={async () => {
           setStarting(true);
           await onStart();
@@ -1057,6 +1136,7 @@ function Lobby({ g, players, joinUrl, commit, onStart, setError }) {
       >
         {starting ? 'Lancement…' : 'Lancer la partie ▶'}
       </button>
+      <p class="muted small center">{g.deviceId ? `Le son sortira de : ${deviceKind(g.deviceType).icon} ${g.deviceName}` : "Choisis d'abord où sort le son, juste au-dessus."}</p>
     </>
   );
 }

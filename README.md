@@ -7,7 +7,8 @@ C'est une appli web installable (PWA) : https://glrdetienne.github.io/Blindtest/
 ## Blindtest
 
 - **L'hôte** (compte Spotify Premium) se connecte à Spotify et crée une salle.
-  La musique sort de son appli Spotify (ou d'une enceinte Spotify Connect).
+  La musique sort de l'appareil choisi dans « Où sort le son ? » : son téléphone par défaut,
+  jamais une enceinte sans l'avoir choisie. On peut en changer pendant la partie.
 - **Les joueurs** scannent le QR code ou tapent le code à 4 lettres. Pas besoin de compte.
 - Les téléphones communiquent directement entre eux (WebRTC via PeerJS) :
   le téléphone de l'hôte garde l'état de la partie. Aucun serveur à héberger.
