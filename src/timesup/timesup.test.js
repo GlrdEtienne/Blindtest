@@ -203,3 +203,36 @@ test('1v1 : un nouveau venu regarde, puis rejoint à la partie suivante', () => 
   e.backToLobby(g);
   assert.equal(g.teams.flatMap((t) => t.members).length, 3);
 });
+
+test('entraînement : même manche à chaque tour, cartes trouvées écartées jusqu’à la fin du paquet', () => {
+  const g = e.newTraining('Léa');
+  g.trainingRound = 2;
+  const turn = (n) => {
+    e.readyTraining(g, CARDS);
+    assert.equal(g.round, 2);
+    e.startTurn(g, 0);
+    const got = [];
+    for (let i = 0; i < n; i++) {
+      got.push(g.pile[0]);
+      e.markFound(g, g.pile[0]);
+    }
+    e.endTurn(g);
+    e.validateTurn(g);
+    return got;
+  };
+  const seen = [...turn(3), ...turn(1)];
+  assert.equal(new Set(seen).size, 4);
+  assert.equal(turn(4).length, 4);
+});
+
+test('durée d’un tour : 45 s par défaut, réglable, 45 s pour une ancienne sauvegarde', () => {
+  for (const [value, expected] of [[45, 45], [90, 90], [undefined, 45]]) {
+    const g = game();
+    assert.equal(g.settings.turnSec, 45);
+    g.settings.turnSec = value;
+    e.startGame(g, CARDS, { id: 'x' });
+    e.startTurn(g, 1000);
+    assert.equal(g.turn.endsAt, 1000 + expected * 1000);
+    assert.equal(e.viewFor(g, 'host').turnSec, expected);
+  }
+});

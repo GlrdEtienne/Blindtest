@@ -56,7 +56,7 @@ dans un fichier et les restaurer, et fusionner deux profils d'une même personne
 - L'hôte crée une salle (sans Spotify), les autres scannent le QR code. Un joueur sans
   téléphone peut être ajouté : son tour se joue sur le téléphone de l'hôte.
 - 2 à 4 équipes d'au moins 2 joueurs, et de 5 à 200 mots par partie, au choix.
-- Les mêmes cartes servent à toutes les manches. Chaque tour dure 45 secondes :
+- Les mêmes cartes servent à toutes les manches. Chaque tour dure 45 secondes, ou la durée choisie (10 à 300 s) :
   1. autant de mots qu'on veut, interdit de passer ;
   2. un seul mot, on peut passer ;
   3. mime (optionnel), on peut passer.
@@ -73,6 +73,11 @@ Code : règles dans `engine.js`, fusion des cartes et stats dans `library.js`,
 
 À 2 joueurs exactement, mêmes manches et mêmes cartes : chacun son tour fait deviner l'autre,
 et chaque carte trouvée rapporte 1 point à celui qui fait deviner.
+
+### Mode entraînement
+
+Sur un seul téléphone, sans salle, équipes ni réseau : on choisit la manche à travailler, la
+durée d'un tour et les thèmes, puis on enchaîne. Rien ne compte dans les stats.
 
 ## Installer sur le téléphone
 
