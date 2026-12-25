@@ -4,7 +4,10 @@
 import { THEMES } from './words.js';
 import { cardId } from './library.js';
 
-export const TURN_MS = 45000;
+// Durée d'un tour, en secondes.
+export const TURN_SEC = 45;
+export const MIN_TURN = 10;
+export const MAX_TURN = 300;
 export const HOST_PID = 'host';
 export const MIN_WORDS = 5;
 export const MAX_WORDS = 200;
@@ -33,12 +36,30 @@ export function newGame(code, hostName) {
   const g = {
     code,
     phase: 'lobby', // lobby, ready, turn, review, roundEnd, end
-    settings: { duel: false, words: 40, mime: true, custom: 'first', themes: Object.keys(THEMES) },
+    settings: { duel: false, words: 40, turnSec: TURN_SEC, mime: true, custom: 'first', themes: Object.keys(THEMES) },
     players: {},
     teams: [{ members: [], next: 0 }, { members: [], next: 0 }],
   };
   addPlayer(g, HOST_PID, hostName || 'Hôte');
   return g;
+}
+
+// Entraînement : un seul téléphone, une seule équipe, toujours la même manche.
+export function newTraining(name) {
+  const g = newGame(null, name);
+  g.settings.custom = 'mix';
+  g.teams = [{ members: [HOST_PID], next: 0 }];
+  g.trainingRound = 1;
+  return g;
+}
+
+// Prépare le tour suivant. Les cartes déjà trouvées ne reviennent qu'une fois le paquet fini.
+export function readyTraining(g, cards, rng = Math.random) {
+  const ids = new Set(cards.map((c) => c.id));
+  const left = (g.pile || []).filter((id) => ids.has(id));
+  if (g.phase === 'lobby' || !left.length) startGame(g, cards, { rng });
+  g.round = g.trainingRound;
+  g.phase = 'ready';
 }
 
 // ---------- équipes ----------
@@ -114,6 +135,8 @@ export function pickCards(options, count, seen = {}, rng = Math.random) {
 }
 
 // ---------- déroulement ----------
+// Une partie sauvegardée avant ce réglage n'a pas de durée : 45 s.
+export const turnSec = (g) => g.settings.turnSec || TURN_SEC;
 export const roundCount = (g) => (g.settings.mime ? 3 : 2);
 export const currentPid = (g) => {
   const t = g.teams[g.turnTeam];
@@ -157,7 +180,7 @@ export function startGame(g, cards, { id, rng = Math.random } = {}) {
 
 export function startTurn(g, now = Date.now()) {
   if (g.phase !== 'ready') return;
-  g.turn = { endsAt: now + TURN_MS, found: [] };
+  g.turn = { endsAt: now + turnSec(g) * 1000, found: [] };
   g.phase = 'turn';
 }
 
@@ -263,6 +286,7 @@ export function viewFor(g, pid, connected = new Set(), now = Date.now()) {
     code: g.code,
     phase: g.phase,
     settings: g.settings,
+    turnSec: turnSec(g),
     players: g.players,
     connected: Object.keys(g.players).filter((p) => p === HOST_PID || g.players[p].local || connected.has(p)),
     teams: g.teams.map((t) => ({ members: t.members, scores: t.scores || [0, 0, 0], total: total(t) })),

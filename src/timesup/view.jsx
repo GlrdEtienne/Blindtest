@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { profileKey } from '../profiles.js';
-import { ROUNDS, TEAMS, TURN_MS } from './engine.js';
+import { ROUNDS, TEAMS } from './engine.js';
 import { computeStats, loadGames, rankStats } from './library.js';
 import { StatsTable } from './home.jsx';
 
@@ -33,16 +33,29 @@ function buzz() {
   }
 }
 
-function Timer({ endsAt }) {
+// Sonne à la fin de chaque tour.
+export function useTurnSound(phase) {
+  const prevPhase = useRef(phase);
+  useEffect(() => {
+    if (prevPhase.current === 'turn' && phase !== 'turn') buzz();
+    prevPhase.current = phase;
+  }, [phase]);
+  useEffect(() => {
+    document.addEventListener('pointerdown', unlockAudio);
+    return () => document.removeEventListener('pointerdown', unlockAudio);
+  }, []);
+}
+
+function Timer({ endsAt, durationMs }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
   }, []);
-  const left = Math.min(TURN_MS, Math.max(0, endsAt - now));
+  const left = Math.min(durationMs, Math.max(0, endsAt - now));
   return (
     <div class={`countdown tu-timer ${left <= 10000 ? 'urgent' : ''}`} role="timer">
-      <div class="countdown-bar" style={{ width: `${(left / TURN_MS) * 100}%` }} />
+      <div class="countdown-bar" style={{ width: `${(left / durationMs) * 100}%` }} />
       <span>{Math.ceil(left / 1000)}</span>
     </div>
   );
@@ -155,7 +168,7 @@ function Ready({ s, act, hostControls }) {
               {mates.join(', ')} {mates.length > 1 ? 'devinent' : 'devine'}. {ROUNDS[s.round - 1].rule}
             </p>
             <button class="btn primary big" onClick={() => act({ type: 'start' })}>
-              C'est parti : 45 s ▶
+              C'est parti : {s.turnSec} s ▶
             </button>
           </>
         ) : (
@@ -189,12 +202,12 @@ function Ready({ s, act, hostControls }) {
   );
 }
 
-function Turn({ s, act, endsAt }) {
+export function Turn({ s, act, endsAt }) {
   const count = `${s.foundCount} ${s.foundCount > 1 ? 'trouvées' : 'trouvée'}`;
   if (s.card) {
     return (
       <>
-        <Timer endsAt={endsAt} />
+        <Timer endsAt={endsAt} durationMs={s.turnSec * 1000} />
         <div class="word-card" key={s.card.id}>
           {s.card.text}
         </div>
@@ -215,7 +228,7 @@ function Turn({ s, act, endsAt }) {
   const mine = s.guessers.includes(s.you);
   return (
     <>
-      <Timer endsAt={endsAt} />
+      <Timer endsAt={endsAt} durationMs={s.turnSec * 1000} />
       <div class="card center">
         <p class="buzzed-name">{mine ? 'Devine !' : 'Chut 🤫'}</p>
         <p>
@@ -227,7 +240,7 @@ function Turn({ s, act, endsAt }) {
   );
 }
 
-function Review({ s, act, hostControls }) {
+export function Review({ s, act, hostControls }) {
   if (!s.review) {
     return (
       <div class="card center">
@@ -282,7 +295,7 @@ function End({ s }) {
           <div class={`row ${pid === s.you ? 'me' : ''}`} key={pid}>
             <span>{s.players[pid].name}</span>
             <span class="muted small">
-              {st.found} {st.found > 1 ? 'cartes' : 'carte'} · record {st.best} en 45 s
+              {st.found} {st.found > 1 ? 'cartes' : 'carte'} · record {st.best} en un tour
             </span>
           </div>
         ))}
@@ -297,15 +310,7 @@ function End({ s }) {
 
 // lobbyExtra : contenu de la salle d'attente ; readyControls, reviewControls : boutons de l'hôte.
 export function GameView({ s, endsAt, act, lobbyExtra, readyControls, reviewControls, roundControls }) {
-  const prevPhase = useRef(s.phase);
-  useEffect(() => {
-    if (prevPhase.current === 'turn' && s.phase !== 'turn') buzz();
-    prevPhase.current = s.phase;
-  }, [s.phase]);
-  useEffect(() => {
-    document.addEventListener('pointerdown', unlockAudio);
-    return () => document.removeEventListener('pointerdown', unlockAudio);
-  }, []);
+  useTurnSound(s.phase);
 
   const isHost = s.you === 'host';
   return (
@@ -316,7 +321,7 @@ export function GameView({ s, endsAt, act, lobbyExtra, readyControls, reviewCont
             <p class="big">⏳ Tu es dans la salle !</p>
             <p class="muted">
               {s.settings.duel ? 'Mode 1v1, ' : ''}
-              {s.settings.words} mots, {s.rounds} manches. {s.settings.duel ? '' : 'Choisis ton équipe, '}l'hôte lance la partie.
+              {s.settings.words} mots, {s.rounds} manches, tours de {s.turnSec} s. {s.settings.duel ? '' : 'Choisis ton équipe, '}l'hôte lance la partie.
             </p>
           </div>
           <Teams s={s} onJoin={s.settings.duel ? null : (team) => act({ type: 'team', team })} />

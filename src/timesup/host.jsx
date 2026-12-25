@@ -9,8 +9,8 @@ import { RefreshButton, hardRefresh, useOnWake, useWakeLock } from '../ui.jsx';
 import { CustomCards } from './cards.jsx';
 import * as e from './engine.js';
 import { activeCards, loadCards, loadGames, loadSeen, markSeen, mergeCards, mergeGames, saveCards, saveGames } from './library.js';
+import { CardPicker, Stepper, TurnLength } from './settings.jsx';
 import { GameView, Teams } from './view.jsx';
-import { THEMES } from './words.js';
 
 const SAVE_KEY = 'tu.host.game';
 const { HOST_PID } = e;
@@ -246,13 +246,6 @@ export function TimesUpHost({ resume, hostName, onExit }) {
   );
 }
 
-const CUSTOM_MODES = [
-  ['first', "D'abord"],
-  ['mix', 'Mélangées'],
-  ['only', 'Seulement'],
-  ['none', 'Sans'],
-];
-
 function Lobby({ g, s, commit, error, clearError, onStart, available, children }) {
   const [qr, setQr] = useState(null);
   const [guest, setGuest] = useState('');
@@ -264,8 +257,7 @@ function Lobby({ g, s, commit, error, clearError, onStart, available, children }
     Object.assign(g.settings, patch);
     commit();
   };
-  const setWords = (n) => set({ words: Math.min(e.MAX_WORDS, Math.max(e.MIN_WORDS, Math.round(n) || e.MIN_WORDS)) });
-  const { words, themes, custom, mime, duel } = g.settings;
+  const { words, mime, duel } = g.settings;
 
   return (
     <>
@@ -385,23 +377,8 @@ function Lobby({ g, s, commit, error, clearError, onStart, available, children }
 
       <div class="card">
         <h3>Partie</h3>
-        <div class="stepper">
-          <span>Nombre de mots</span>
-          <button class="btn" aria-label="5 mots de moins" onClick={() => setWords(words - 5)}>
-            −
-          </button>
-          <input
-            key={words}
-            type="number"
-            inputmode="numeric"
-            aria-label="Nombre de mots"
-            defaultValue={words}
-            onChange={(ev) => setWords(+ev.currentTarget.value)}
-          />
-          <button class="btn" aria-label="5 mots de plus" onClick={() => setWords(words + 5)}>
-            +
-          </button>
-        </div>
+        <Stepper label="Nombre de mots" unit="mots" value={words} min={e.MIN_WORDS} max={e.MAX_WORDS} onChange={(n) => set({ words: n })} />
+        <TurnLength value={s.turnSec} onChange={(n) => set({ turnSec: n })} />
         <ol class="rounds">
           <li>Autant de mots qu'on veut, interdit de passer</li>
           <li>Un seul mot, on peut passer</li>
@@ -413,37 +390,7 @@ function Lobby({ g, s, commit, error, clearError, onStart, available, children }
         </label>
       </div>
 
-      <div class="card">
-        <h3>Cartes ({available} disponibles)</h3>
-        <span class="muted small">Nos cartes perso</span>
-        <div class="chips">
-          {CUSTOM_MODES.map(([id, label]) => (
-            <button class={`chip ${custom === id ? 'on' : ''}`} key={id} aria-pressed={custom === id} onClick={() => set({ custom: id })}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {custom !== 'only' && (
-          <>
-            <span class="muted small">Thèmes</span>
-            <div class="chips">
-              {Object.entries(THEMES).map(([id, t]) => {
-                const on = themes.includes(id);
-                return (
-                  <button
-                    class={`chip ${on ? 'on' : ''}`}
-                    key={id}
-                    aria-pressed={on}
-                    onClick={() => set({ themes: on ? themes.filter((x) => x !== id) : [...themes, id] })}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </div>
+      <CardPicker settings={g.settings} available={available} onChange={set} />
 
       {children}
 

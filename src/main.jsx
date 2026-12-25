@@ -8,6 +8,7 @@ import { Hub } from './hub.jsx';
 import { TimesUpHome } from './timesup/home.jsx';
 import { TimesUpHost, clearSavedTimesUp } from './timesup/host.jsx';
 import { TimesUpPlayer } from './timesup/player.jsx';
+import { TimesUpTraining } from './timesup/training.jsx';
 import './style.css';
 
 const params = new URLSearchParams(location.search);
@@ -200,12 +201,18 @@ function App() {
       return <TimesUpHost resume={view.resume} hostName={view.hostName} onExit={() => go('timesup')} />;
     case 'timesup-player':
       return <TimesUpPlayer code={view.code} name={view.playerName} onExit={() => go('timesup')} />;
+    case 'timesup-training':
+      return <TimesUpTraining onExit={() => go('timesup')} />;
     case 'timesup':
       return (
         <TimesUpHome
           linkCode={params.get('salle')}
           onBack={() => go('hub')}
           onJoin={(code, name) => join('timesup', code, name)}
+          onTrain={() => {
+            setView({ name: 'timesup-training' });
+            window.scrollTo(0, 0);
+          }}
           onHost={(resume, hostName) => {
             if (!resume) clearSavedTimesUp();
             setView({ name: 'timesup-host', resume, hostName });

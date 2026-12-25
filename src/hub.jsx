@@ -7,7 +7,7 @@ import { RefreshButton } from './ui.jsx';
 
 const GAMES = [
   { id: 'blindtest', icon: '🎵', name: 'Blindtest', text: 'Reconnais le morceau avant les autres' },
-  { id: 'timesup', icon: '⏳', name: "Time's Up", text: 'Fais deviner un max de mots en 45 secondes' },
+  { id: 'timesup', icon: '⏳', name: "Time's Up", text: 'Fais deviner un max de mots avant la fin du chrono' },
 ];
 
 function Avatar({ name }) {
@@ -55,7 +55,7 @@ function Profile({ name, onChange }) {
           <div class="stats">
             <Stat value={t.games} label="parties" />
             <Stat value={t.wins} label="victoires" />
-            <Stat value={t.best} label="record en 45 s" />
+            <Stat value={t.best} label="record en un tour" />
           </div>
         </>
       )}

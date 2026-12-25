@@ -21,7 +21,7 @@ export function StatsTable({ rows, highlight = [] }) {
             <th title="Victoires">🥇</th>
             <th>Parties</th>
             <th title="Cartes que ce joueur a fait deviner, en moyenne par tour">Moy./tour</th>
-            <th title="Meilleur tour de 45 secondes">Record</th>
+            <th title="Plus de cartes trouvées en un seul tour">Record</th>
           </tr>
         </thead>
         <tbody>
@@ -41,7 +41,7 @@ export function StatsTable({ rows, highlight = [] }) {
   );
 }
 
-export function TimesUpHome({ linkCode, onBack, onHost, onJoin }) {
+export function TimesUpHome({ linkCode, onBack, onHost, onJoin, onTrain }) {
   const [code, setCode] = useState((linkCode || localStorage.getItem('tu.lastCode') || '').toUpperCase());
   const [name, setName] = useState(currentName());
   const saved = loadSavedTimesUp();
@@ -107,6 +107,16 @@ export function TimesUpHome({ linkCode, onBack, onHost, onJoin }) {
             }}
           >
             Créer une nouvelle partie
+          </button>
+        </div>
+      )}
+
+      {!linkCode && (
+        <div class="card">
+          <h2>S'entraîner</h2>
+          <p class="muted small">Sur ce téléphone, sans équipes ni salle. Rien ne compte dans les stats.</p>
+          <button class="btn" onClick={onTrain}>
+            🏋️ Mode entraînement
           </button>
         </div>
       )}
